@@ -10,11 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MicahParks/jwkset"
-	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/modelcontextprotocol/go-sdk/auth"
-	"golang.org/x/time/rate"
 )
 
 const (
@@ -34,44 +31,15 @@ type tokenVerifier struct {
 }
 
 func newTokenVerifier(ctx context.Context, config Config) (*tokenVerifier, error) {
-	// The key endpoint is fixed by the operator, not by JWT headers. No redirects
-	// are followed, and refreshes on unknown key IDs are rate limited.
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	return newTokenVerifierWithClient(ctx, config, client)
+	return newTokenVerifierWithClient(ctx, config, http.DefaultClient)
 }
 
 func newTokenVerifierWithClient(ctx context.Context, config Config, client *http.Client) (*tokenVerifier, error) {
-	failFirst := false
-	k, err := keyfunc.NewDefaultOverrideCtx(ctx, []string{config.JWKSURL}, keyfunc.Override{
-		Client:                    client,
-		HTTPTimeout:               5 * time.Second,
-		NoErrorReturnFirstHTTPReq: &failFirst,
-		RefreshInterval:           5 * time.Minute,
-		RefreshUnknownKID:         rate.NewLimiter(rate.Every(30*time.Second), 1),
-		RateLimitWaitMax:          100 * time.Millisecond,
-		RefreshErrorHandlerFunc: func(string) func(context.Context, error) {
-			return func(context.Context, error) {
-				// Never emit provider response bodies or untrusted key IDs.
-			}
-		},
-	})
+	cache, err := newJWKSCache(ctx, config.JWKSURL, client, time.Now)
 	if err != nil {
 		return nil, errors.New("could not initialize trusted JWKS")
 	}
-	signingKeys, err := keyfunc.New(keyfunc.Options{
-		Ctx:          ctx,
-		Storage:      k.Storage(),
-		UseWhitelist: []jwkset.USE{jwkset.UseSig, ""},
-	})
-	if err != nil {
-		return nil, errors.New("could not initialize signing keys")
-	}
-	return &tokenVerifier{config: config, keyForContext: signingKeys.KeyfuncCtx}, nil
+	return &tokenVerifier{config: config, keyForContext: cache.keyFunc}, nil
 }
 
 // verify verifies RFC 9068 JWT access tokens. ID tokens, other signing

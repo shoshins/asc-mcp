@@ -10,6 +10,7 @@
 - Automated fixture tests for argument construction, environment isolation, malformed input, output bounds, write confirmation and token replay/expiry. Released-binary smoke test reads only the offline schema with a dummy credential file.
 - OAuth-protected stateless Streamable HTTP with exact resource audience, issuer, subject, signature, expiry and operation-scope checks, and OAuth client-bound confirmation tokens.
 - Offline HTTP tests with a generated RSA key, TLS JWKS fixture and the official MCP client; resource metadata, denial cases, authorized reads/writes and cross-client confirmation isolation.
+- Bounded JWKS refresh with sanitized failure/recovery logs, whole-snapshot replacement, a 15-minute maximum age, and signing-key operation restrictions.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
