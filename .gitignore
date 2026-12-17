@@ -13,3 +13,6 @@
 *.key
 /secrets/
 /config.local.json
+
+# Python bytecode
+__pycache__/

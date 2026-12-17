@@ -10,7 +10,7 @@ Use `linux/arm64` on ARM hosts. The image contains the two statically linked
 executables, trust certificates, timezone data, upstream license notices and
 root-level notices for the wrapper's linked Go modules,
 with no shell or package manager. The build image is pinned by its manifest digest, and the upstream CLI release is checksum-verified.
-The process runs as UID/GID 65532. This is an unpublished development image;
+The process runs as UID/GID 65532. Release tags publish this image as `ghcr.io/shoshins/asc-cli-mcp`;
 CI builds and smoke-tests native Linux/amd64 and Linux/arm64 images and generates separate
 CycloneDX SBOMs and high/critical image vulnerability gates for both architectures,
 scans Git history for secrets, runs Go package-level vulnerability analysis and compares two wrapper

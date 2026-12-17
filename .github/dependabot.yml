@@ -1,0 +1,61 @@
+# Dependabot keeps dependencies patched. Minor and patch updates arrive as one
+# grouped pull request per ecosystem and are merged automatically once CI
+# passes (see the dependabot-auto-merge job in .github/workflows/ci.yml).
+# Major updates get their own pull requests and wait for a manual review.
+# The upstream App Store Connect CLI is pinned separately and bumped by
+# .github/workflows/bump-asc.yml.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
+    open-pull-requests-limit: 5
+    # Skip versions published in the last few days: a compromised or broken
+    # release is usually caught and pulled within that window.
+    cooldown:
+      default-days: 5
+    groups:
+      gomod-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
+    cooldown:
+      default-days: 5
+    groups:
+      docker-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
+    cooldown:
+      default-days: 5
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: ci

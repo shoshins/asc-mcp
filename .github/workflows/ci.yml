@@ -2,6 +2,14 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+  # Reused by the release and upstream-CLI bump workflows to gate an exact commit.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit, branch or tag to verify
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -23,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
@@ -59,8 +68,11 @@ jobs:
             *) exit 1 ;;
           esac
           test "$asset" = "$EXPECTED_ASSET"
+          # The pinned version lives in the code, so bump branches test their own pin.
+          version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/asc/runner.go)"
+          test -n "$version"
           curl --fail --silent --show-error --location --retry 2 \
-            "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.19.2/asc_7.19.2_${asset}" \
+            "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/${version}/asc_${version}_${asset}" \
             --output "$RUNNER_TEMP/asc"
           chmod 500 "$RUNNER_TEMP/asc"
           ASC_TEST_CLI_PATH="$RUNNER_TEMP/asc" go test -v -run '^TestPinnedCLISchema$' ./internal/asc
@@ -70,6 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -140,6 +153,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Inspect build image
         run: docker buildx imagetools inspect golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
@@ -183,3 +197,31 @@ jobs:
           path: ${{ runner.temp }}/asc-cli-mcp-linux-${{ matrix.arch }}.cdx.json
           if-no-files-found: error
           retention-days: 14
+  # Minor and patch Dependabot updates merge once every CI job has passed;
+  # major updates wait for manual review.
+  dependabot-auto-merge:
+    name: Auto-merge Dependabot update
+    needs: [test, audit, container]
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+    steps:
+      - name: Read update metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Merge minor and patch updates
+        id: merge
+        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        run: gh pr merge "$PR_URL" --merge
+      - name: Leave major updates for review
+        if: steps.merge.outcome == 'skipped'
+        env:
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+        run: gh pr comment "$PR_URL" --body "Not merged automatically (update type \`$UPDATE_TYPE\`). Major updates need a manual review."

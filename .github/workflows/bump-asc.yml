@@ -1,0 +1,128 @@
+name: Bump App Store Connect CLI
+# Keeps the pinned upstream CLI current. Picks the newest stable upstream
+# release that is at least COOLDOWN_DAYS old, re-pins its published SHA-256
+# digests, runs the full CI on that exact commit, then opens a pull request.
+# Minor and patch bumps merge automatically once CI has passed; major bumps
+# wait for manual review.
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact upstream version to pin (skips the cooldown)
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: bump-asc
+  cancel-in-progress: false
+env:
+  UPSTREAM: rorkai/App-Store-Connect-CLI
+  COOLDOWN_DAYS: 5
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.target.outputs.version }}
+      current: ${{ steps.target.outputs.current }}
+      branch: ${{ steps.push.outputs.branch }}
+      automerge: ${{ steps.target.outputs.automerge }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - name: Select target version
+        id: target
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          current="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/asc/runner.go)"
+          if [ -n "$REQUESTED" ]; then
+            target="$REQUESTED"
+          else
+            cutoff="$(date -u -d "-${COOLDOWN_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
+            target="$(gh api "repos/$UPSTREAM/releases?per_page=100" --jq "
+              [.[] | select(.draft == false and .prerelease == false
+                            and (.tag_name | test(\"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))
+                            and .published_at <= \"$cutoff\")
+                   | .tag_name]
+              | sort_by(split(\".\") | map(tonumber)) | last // empty")"
+          fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          if [ -z "$target" ]; then
+            echo "No eligible upstream release."; exit 0
+          fi
+          newer="$(printf '%s\n%s\n' "$current" "$target" | sort -V | tail -n1)"
+          if [ "$target" = "$current" ] || [ "$newer" != "$target" ]; then
+            echo "Pinned $current is current (candidate $target)."; exit 0
+          fi
+          echo "version=$target" >> "$GITHUB_OUTPUT"
+          if [ "${current%%.*}" = "${target%%.*}" ]; then
+            echo "automerge=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "automerge=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Re-pin and push branch
+        id: push
+        if: steps.target.outputs.version != ''
+        env:
+          VERSION: ${{ steps.target.outputs.version }}
+        run: |
+          branch="deps/asc-cli-$VERSION"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "Branch $branch already exists; skipping."; exit 0
+          fi
+          scripts/bump-asc.sh "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "deps: pin App Store Connect CLI $VERSION"
+          git push origin "$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: prepare
+    if: needs.prepare.outputs.branch != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.prepare.outputs.branch }}
+    permissions:
+      contents: write
+      pull-requests: write
+
+  pull-request:
+    needs: [prepare, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      CURRENT: ${{ needs.prepare.outputs.current }}
+      AUTOMERGE: ${{ needs.prepare.outputs.automerge }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open pull request
+        run: |
+          body="Re-pins the bundled App Store Connect CLI from $CURRENT to [$VERSION](https://github.com/$UPSTREAM/releases/tag/$VERSION) using the upstream checksums file.
+
+          Full CI passed on this exact commit: $RUN_URL
+          (Pull requests opened by GITHUB_TOKEN do not trigger CI again.)"
+          url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "deps: pin App Store Connect CLI $VERSION" --body "$body")"
+          echo "PR_URL=$url" >> "$GITHUB_ENV"
+      - name: Merge minor and patch bumps
+        if: env.AUTOMERGE == 'true'
+        run: gh pr merge "$PR_URL" --merge --delete-branch
+      - name: Leave major bumps for review
+        if: env.AUTOMERGE != 'true'
+        run: gh pr comment "$PR_URL" --body "Major upstream version change; not merged automatically. Review the upstream changelog and the operation catalog before merging."

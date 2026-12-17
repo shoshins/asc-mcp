@@ -1,4 +1,4 @@
-# Implementation progress
+# Implementation status
 
 ## Current development preview
 
@@ -20,7 +20,9 @@
 - Updated `golang.org/x/sys` to the fixed version for GO-2026-5024, a Windows-only advisory outside the current supported platforms.
 - Mutation previews reject duplicate JSON object members (including escaped equivalents), invalid UTF-8, trailing data and excessive nesting before confirmation or dispatch. Valid request bytes are preserved; regression fixtures exercise local and authenticated HTTP preparation.
 - Metadata manifest staging validates canonical locale/field mappings, unique JSON member names and basic text/URL constraints before confirmation. Generates only private canonical localization files with no default fallback, clears or deletion flag; offline fixtures exercise the exact approved manifest, file permissions and fixed CLI arguments.
-- No live Apple API calls, production credential use or real-provider login.
+- Release pipeline: tag-driven macOS/Linux (amd64, arm64) archives bundling the digest-verified upstream CLI, byte-reproducible packaging, SHA-256 checksums, build-provenance attestations and a multi-arch GHCR image.
+- Upstream CLI pin is bumped automatically (5-day cooldown, full CI on the exact commit, auto-merge for minor/patch). Dependabot covers Go modules, the build image and GitHub Actions.
+- First live read-only App Store Connect call verified locally over stdio (team API key, empty account). No live writes, uploads or real-provider login yet.
 
 ## Remaining work
 
