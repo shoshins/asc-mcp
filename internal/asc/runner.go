@@ -146,6 +146,10 @@ func (r *Runner) run(ctx context.Context, args []string, body []byte, readOnly b
 // runBytes is used for a fixed set of non-JSON adapters; output and execution
 // limits are identical to the JSON path.
 func (r *Runner) runBytes(ctx context.Context, args []string, body []byte, readOnly bool) ([]byte, error) {
+	return r.runInWorkspace(ctx, args, body, readOnly, false)
+}
+
+func (r *Runner) runInWorkspace(ctx context.Context, args []string, body []byte, readOnly, report bool) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
 	defer cancel()
 
@@ -162,7 +166,15 @@ func (r *Runner) runBytes(ctx context.Context, args []string, body []byte, readO
 	}
 	defer os.RemoveAll(home)
 
-	cmd := exec.CommandContext(ctx, r.config.Executable, args...)
+	executable := r.config.Executable
+	if report {
+		executable, err = os.Executable()
+		if err != nil {
+			return nil, errors.New("could not locate report worker")
+		}
+		args = []string{ReportWorkerArgument}
+	}
+	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = home
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = []string{
@@ -181,6 +193,9 @@ func (r *Runner) runBytes(ctx context.Context, args []string, body []byte, readO
 	}
 	if readOnly {
 		cmd.Env = append(cmd.Env, "ASC_READ_ONLY=1")
+	}
+	if report {
+		cmd.Env = append(cmd.Env, "ASC_MCP_REPORT_CLI="+r.config.Executable)
 	}
 	if body != nil {
 		cmd.Stdin = bytes.NewReader(body)
@@ -203,6 +218,9 @@ func (r *Runner) runBytes(ctx context.Context, args []string, body []byte, readO
 			return nil, &ExitError{Code: exit.ExitCode()}
 		}
 		return nil, errors.New("could not execute App Store Connect CLI")
+	}
+	if report {
+		return normalizeReport(home, r.config.MaxOutputBytes)
 	}
 	return stdout.buf.Bytes(), nil
 }

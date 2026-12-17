@@ -68,10 +68,10 @@ func TestSpecializedValidation(t *testing.T) {
 	_, err := r.Execute(context.Background(), req, false)
 	var exit *ExitError
 	if err == nil || errors.As(err, &exit) {
-		t.Fatalf("unimplemented report reached CLI: %v", err)
+		t.Fatalf("invalid report reached CLI: %v", err)
 	}
-	if req.Operation.Adapter() != "pending" {
-		t.Fatal("unimplemented report incorrectly classified")
+	if req.Operation.Adapter() != "specialized_cli" {
+		t.Fatal("report incorrectly classified")
 	}
 }
 

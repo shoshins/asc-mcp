@@ -43,18 +43,12 @@ func (o Operation) SupportsJSON() bool {
 	}
 }
 
-// Adapter reports how the MCP server executes an operation. The two file-backed
-// report endpoints remain unavailable until bounded report staging is implemented.
+// Adapter reports how the MCP server executes an operation.
 func (o Operation) Adapter() string {
 	if o.SupportsJSON() {
 		return "json_api"
 	}
-	switch o.Path {
-	case "/v1/salesReports", "/v1/financeReports":
-		return "pending"
-	default:
-		return "specialized_cli"
-	}
+	return "specialized_cli"
 }
 
 func isMethod(method string) bool {
@@ -170,6 +164,9 @@ func (r *Runner) Execute(ctx context.Context, req Request, confirmed bool) (json
 		return nil, err
 	}
 	readOnly := req.Operation.Method == "GET"
+	if readOnly && isReport(req.Operation) {
+		return r.executeReport(ctx, req)
+	}
 	if readOnly && !req.Operation.SupportsJSON() {
 		return r.executeSpecialized(ctx, req)
 	}

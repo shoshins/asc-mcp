@@ -244,9 +244,6 @@ func (s *service) read(ctx context.Context, call *mcp.CallToolRequest, in Reques
 	if req.Operation.Method != "GET" {
 		return nil, JSONOutput{}, errors.New("read_operation accepts only GET")
 	}
-	if req.Operation.Adapter() == "pending" {
-		return nil, JSONOutput{}, errors.New("this endpoint requires a bounded report download adapter")
-	}
 	data, err := s.backend.Execute(ctx, req, false)
 	return nil, JSONOutput{JSON: string(data)}, err
 }

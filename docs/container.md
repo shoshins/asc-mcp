@@ -8,7 +8,7 @@ docker build --platform linux/amd64 -t asc-cli-mcp:dev .
 
 Use `linux/arm64` on ARM hosts. The image contains the two statically linked
 executables, trust certificates, timezone data and upstream license notices,
-with no shell or package manager. The upstream CLI release is checksum-verified.
+with no shell or package manager. The build image is pinned by its manifest digest, and the upstream CLI release is checksum-verified.
 The process runs as UID/GID 65532. This is an unpublished development image;
 a complete transitive license audit, SBOM and reproducible-release verification
 are still required before distribution.

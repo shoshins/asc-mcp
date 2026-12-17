@@ -17,6 +17,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == asc.ReportWorkerArgument {
+		if err := asc.RunReportWorker(); err != nil {
+			log.Fatal("report worker failed")
+		}
+		return
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	runner, err := asc.New(asc.Config{

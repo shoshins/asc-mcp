@@ -48,8 +48,8 @@ func TestPinnedCLISchema(t *testing.T) {
 			specialized++
 		}
 	}
-	if specialized != 6 {
-		t.Fatalf("expected six implemented specialized adapters; found %d", specialized)
+	if specialized != 8 {
+		t.Fatalf("expected eight implemented specialized adapters; found %d", specialized)
 	}
 	if nonJSON != 8 {
 		t.Fatalf("expected eight specialized endpoints; found %d", nonJSON)
@@ -69,11 +69,30 @@ func TestPinnedCLISchema(t *testing.T) {
 	if err := json.Unmarshal(data, &details); err != nil || len(details) != 1 || details[0].Path != "/v1/apps" || len(details[0].Parameters) == 0 {
 		t.Fatalf("unexpected schema: %s, %v", data, err)
 	}
+	for _, item := range []struct {
+		path    string
+		filters []string
+	}{
+		{"/v1/salesReports", []string{"filter[vendorNumber]", "filter[reportType]", "filter[reportSubType]", "filter[frequency]", "filter[reportDate]", "filter[version]"}},
+		{"/v1/financeReports", []string{"filter[vendorNumber]", "filter[reportType]", "filter[regionCode]", "filter[reportDate]"}},
+	} {
+		schema, err := r.DescribeOperation(ctx, Operation{Method: "GET", Path: item.path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, filter := range item.filters {
+			if !strings.Contains(string(schema), filter) {
+				t.Fatalf("report schema %s does not contain %s", item.path, filter)
+			}
+		}
+	}
 	// Help is resolved entirely offline; no API calls or real credentials are used.
 	for _, item := range []struct {
 		command []string
 		flag    string
 	}{
+		{[]string{"analytics", "sales"}, "--output-format"},
+		{[]string{"finance", "reports"}, "--output-format"},
 		{[]string{"performance", "metrics", "list"}, "--app"},
 		{[]string{"performance", "metrics", "view"}, "--build-id"},
 		{[]string{"performance", "overview"}, "--app"},

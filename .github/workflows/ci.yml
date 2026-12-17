@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Inspect build image
-        run: docker buildx imagetools inspect golang:1.27.5-bookworm
+        run: docker buildx imagetools inspect golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
       - name: Build Linux development image
         run: docker build --platform linux/amd64 -t asc-cli-mcp:ci .
       - name: Offline container smoke test

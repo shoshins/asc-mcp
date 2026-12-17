@@ -6,20 +6,21 @@
 - Bounded, isolated CLI execution with validated operator configuration, JSON output, deadlines and output limits.
 - Official MCP Go SDK 1.9.1, with committed dependency checksums.
 - Stdio server: search and describe the local schema catalog, read a JSON API operation, prepare a mutation, execute its single-use confirmation.
-- Catalog compatibility: 1,342 indexed operations in the reviewed release; 1,334 use the JSON API passthrough, six use specialized performance or offer-code CLI commands, and two file-backed report operations remain pending.
+- Catalog compatibility: 1,342 indexed operations in the reviewed release; 1,334 use the JSON API passthrough, eight use specialized performance, offer-code or report CLI commands.
 - Automated fixture tests for argument construction, environment isolation, malformed input, output bounds, write confirmation and token replay/expiry. Released-binary smoke test reads only the offline schema with a dummy credential file.
 - OAuth-protected stateless Streamable HTTP with exact resource audience, issuer, subject, signature, expiry and operation-scope checks, and OAuth client-bound confirmation tokens.
 - Offline HTTP tests with a generated RSA key, TLS JWKS fixture and the official MCP client; resource metadata, denial cases, authorized reads/writes and cross-client confirmation isolation.
 - Bounded JWKS refresh with sanitized failure/recovery logs, whole-snapshot replacement, a 15-minute maximum age, and signing-key operation restrictions.
-- Local container build recipe with checksum-verified upstream CLI, non-root scratch runtime, read-only filesystem guidance and an offline stdio smoke test in CI.
+- Local container build recipe with pinned build image digest and checksum-verified upstream CLI, non-root scratch runtime, read-only filesystem guidance and an offline stdio smoke test in CI.
+- File-backed sales and finance report adapters with fixed output paths, subprocess file-size limits, bounded gzip decoding, JSON-wrapped TSV and isolated cleanup.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
 
 1. Configure a compatible real OAuth provider/client and validate its end-to-end authorization flow over a private HTTPS tunnel before any production use.
-2. Dedicated typed workflows for frequently used ASC operations and complex upload/release workflows; bounded download adapters for the two file-backed reporting endpoints and other supported CLI-only capabilities.
+2. Dedicated typed workflows for frequently used ASC operations and complex upload/release workflows; remaining CLI-only capabilities and complex file transfers.
 3. Structured error classification, explicit response pagination and operation coverage review against the pinned release.
-4. Verify the hardened container on supported architectures; pin the build image digest, verify reproducible releases and complete dependency/license/secret scanning and SBOM; client integration documentation.
+4. Verify the hardened container on supported architectures; verify reproducible releases and complete dependency/license/secret scanning and SBOM; client integration documentation.
 5. Authorized staging verification and release review. Never use production mutations as automated tests.
 
 The server remains a private development preview. Deployment configuration and credentials do not belong in this repository.
