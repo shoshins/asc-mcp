@@ -40,11 +40,11 @@ func TestWorkflowConfirmations(t *testing.T) {
 	if err != nil || preview.ConfirmationToken == "" || f.calls != 0 {
 		t.Fatalf("invalid preview: %+v, %v", preview, err)
 	}
-	input := ExecuteInput{ConfirmationToken: preview.ConfirmationToken}
+	input := ExecuteWorkflowInput{ConfirmationToken: preview.ConfirmationToken}
 	if _, err := s.consume(input.ConfirmationToken, "other", true); err == nil {
 		t.Fatal("cross-principal token accepted")
 	}
-	if _, _, err := s.execute(ctx, nil, input); err == nil {
+	if _, _, err := s.execute(ctx, nil, ExecuteInput{ConfirmationToken: input.ConfirmationToken}); err == nil {
 		t.Fatal("workflow token accepted by generic write tool")
 	}
 	_, out, err := s.executeWorkflow(ctx, nil, input)
@@ -59,7 +59,7 @@ func TestWorkflowConfirmations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input = ExecuteInput{ConfirmationToken: preview.ConfirmationToken}
+	input = ExecuteWorkflowInput{ConfirmationToken: preview.ConfirmationToken}
 	_, out, err = s.executeWorkflow(ctx, nil, input)
 	if err != nil || out.Outcome != "unknown" || out.JSON != "" || len(out.Reconcile) == 0 || f.calls != 2 {
 		t.Fatalf("ambiguous failure not surfaced: %+v, %v", out, err)

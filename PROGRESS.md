@@ -9,7 +9,7 @@
 - Catalog compatibility: 1,342 indexed operations in the reviewed release; 1,334 use the JSON API passthrough, eight use specialized performance, offer-code or report CLI commands.
 - Automated fixture tests for argument construction, environment isolation, malformed input, output bounds, write confirmation and token replay/expiry. Released-binary smoke test reads only the offline schema with a dummy credential file.
 - OAuth-protected stateless Streamable HTTP with exact resource audience, issuer, subject, signature, expiry and operation-scope checks, and OAuth client-bound confirmation tokens.
-- Offline HTTP tests with a generated RSA key, TLS JWKS fixture and the official MCP client; resource metadata, denial cases, authorized reads/writes and cross-client confirmation isolation.
+- Offline HTTP tests with a generated RSA key, TLS JWKS fixture and the official MCP client; resource metadata, denial cases, authorized reads/writes and cross-client confirmation isolation, including typed workflow scope checks, namespace binding, token refresh, cross-tool rejection, replay prevention and uncertain-outcome reconciliation.
 - Bounded JWKS refresh with sanitized failure/recovery logs, whole-snapshot replacement, a 15-minute maximum age, and signing-key operation restrictions.
 - Local container build recipe with pinned build image digest and checksum-verified upstream CLI, non-root scratch runtime, read-only filesystem guidance and an offline stdio smoke test in CI.
 - File-backed sales and finance report adapters with fixed output paths, subprocess file-size limits, bounded gzip decoding, JSON-wrapped TSV and isolated cleanup.

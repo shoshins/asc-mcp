@@ -2,9 +2,13 @@ package remote
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +35,42 @@ func (f *fixtureBackend) Execute(_ context.Context, req asc.Request, confirmed b
 		return nil, asc.ErrUnconfirmed
 	}
 	f.calls <- req
+	return json.RawMessage(`{"data":[]}`), nil
+}
+
+type workflowBackendFixture struct {
+	*fixtureBackend
+	owner         string
+	workflowCalls chan asc.WorkflowPlan
+}
+
+func (f *workflowBackendFixture) ArtifactNamespace(principal string) asc.ArtifactNamespace {
+	return asc.ArtifactNamespace{Enabled: true, Namespace: principal}
+}
+
+func (f *workflowBackendFixture) PrepareWorkflow(_ context.Context, principal string, req asc.WorkflowRequest) (asc.WorkflowPlan, error) {
+	if principal != f.owner {
+		return asc.WorkflowPlan{}, errors.New("artifact unavailable")
+	}
+	return asc.WorkflowPlan{
+		Request: req,
+		Artifact: &asc.ArtifactInfo{
+			ID: req.ArtifactID, SHA256: strings.TrimSuffix(req.ArtifactID, ".png"),
+			SizeBytes: 10, ContentType: "image/png", ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
+		},
+		Effects:   []string{"Append a fixture screenshot"},
+		Reconcile: []asc.WorkflowRead{{OperationID: "GET /v1/apps", IDs: []string{}}},
+	}, nil
+}
+
+func (f *workflowBackendFixture) ExecuteWorkflow(_ context.Context, principal string, plan asc.WorkflowPlan, confirmed bool) (json.RawMessage, error) {
+	if !confirmed || principal != f.owner {
+		return nil, asc.ErrUnconfirmed
+	}
+	f.workflowCalls <- plan
+	if plan.Request.TargetID == "456" {
+		return nil, errors.New("private fixture failure")
+	}
 	return json.RawMessage(`{"data":[]}`), nil
 }
 
@@ -119,7 +159,12 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, key := testVerifier(t, config)
-	backend := &fixtureBackend{calls: make(chan asc.Request, 10)}
+	ownerHash := sha256.Sum256([]byte(config.Issuer + "\x00" + config.Subject + "\x00client-a"))
+	backend := &workflowBackendFixture{
+		fixtureBackend: &fixtureBackend{calls: make(chan asc.Request, 10)},
+		owner:          hex.EncodeToString(ownerHash[:]),
+		workflowCalls:  make(chan asc.WorkflowPlan, 10),
+	}
 	h, err := newHandler(ctx, config, public, backend, v.verify)
 	if err != nil {
 		t.Fatal(err)
@@ -146,12 +191,34 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 	writer := connect("client-a", server.ReadScope+" "+server.WriteScope)
 	other := connect("client-b", server.ReadScope+" "+server.WriteScope)
 	list, err := readOnly.ListTools(ctx, nil)
-	if err != nil || len(list.Tools) != 5 {
+	if err != nil || len(list.Tools) != 8 {
 		t.Fatalf("tool discovery failed: %v", err)
 	}
 	for _, tool := range list.Tools {
-		if _, ok := tool.Meta["securitySchemes"]; !ok {
-			t.Fatalf("missing OAuth metadata for %s", tool.Name)
+		var schemes []struct {
+			Type   string   `json:"type"`
+			Scopes []string `json:"scopes"`
+		}
+		raw, err := json.Marshal(tool.Meta["securitySchemes"])
+		want := []string{server.ReadScope}
+		switch tool.Name {
+		case "prepare_write", "execute_write", "prepare_workflow", "execute_workflow":
+			want = append(want, server.WriteScope)
+		}
+		if err != nil || json.Unmarshal(raw, &schemes) != nil || len(schemes) != 1 ||
+			schemes[0].Type != "oauth2" || !slices.Equal(schemes[0].Scopes, want) {
+			t.Fatalf("incorrect OAuth metadata for %s: %s", tool.Name, raw)
+		}
+		if tool.Name == "execute_workflow" {
+			schema, err := json.Marshal(tool.InputSchema)
+			if err != nil || !strings.Contains(string(schema), "prepare_workflow") || strings.Contains(string(schema), "prepare_write") {
+				t.Fatal("workflow confirmation schema does not describe its own token")
+			}
+		}
+		if tool.Name == "artifact_namespace" || tool.Name == "prepare_workflow" || tool.Name == "execute_workflow" {
+			if tool.OutputSchema == nil {
+				t.Fatalf("missing structured output schema for %s", tool.Name)
+			}
 		}
 	}
 	call := func(client *mcp.ClientSession, name string, args map[string]any, wantError bool) *mcp.CallToolResult {
@@ -182,6 +249,7 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 	execute := map[string]any{"confirmation_token": parsed.ConfirmationToken}
 	call(readOnly, "execute_write", execute, true)
 	call(other, "execute_write", execute, true)
+	call(writer, "execute_workflow", execute, true)
 	if len(backend.calls) != 0 {
 		t.Fatal("unauthorized or unconfirmed write executed")
 	}
@@ -195,6 +263,81 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 	call(writer, "execute_write", execute, true)
 	if len(backend.calls) != 0 {
 		t.Fatal("replayed write executed")
+	}
+
+	// Verify the same authorization and confirmation contract for typed workflows.
+	decode := func(result *mcp.CallToolResult, out any) {
+		t.Helper()
+		raw, err := json.Marshal(result.StructuredContent)
+		if err != nil || json.Unmarshal(raw, out) != nil {
+			t.Fatalf("invalid structured result: %s, %v", raw, err)
+		}
+	}
+	assertChallenge := func(result *mcp.CallToolResult) {
+		t.Helper()
+		challenge, err := json.Marshal(result.Meta["mcp/www_authenticate"])
+		if err != nil || !strings.Contains(string(challenge), server.WriteScope) ||
+			!strings.Contains(string(challenge), "insufficient_scope") {
+			t.Fatalf("missing write scope challenge: %s", challenge)
+		}
+	}
+	var ownNamespace, otherNamespace, refreshedNamespace asc.ArtifactNamespace
+	decode(call(readOnly, "artifact_namespace", map[string]any{}, false), &ownNamespace)
+	decode(call(other, "artifact_namespace", map[string]any{}, false), &otherNamespace)
+	decode(call(refreshed, "artifact_namespace", map[string]any{}, false), &refreshedNamespace)
+	otherHash := sha256.Sum256([]byte(config.Issuer + "\x00" + config.Subject + "\x00client-b"))
+	if !ownNamespace.Enabled || !otherNamespace.Enabled || ownNamespace.Namespace != backend.owner ||
+		otherNamespace.Namespace != hex.EncodeToString(otherHash[:]) || ownNamespace != refreshedNamespace {
+		t.Fatal("artifact namespaces are not bound to verified OAuth principals")
+	}
+	artifactID := strings.Repeat("a", 64) + ".png"
+	workflowArgs := map[string]any{
+		"kind": "screenshot", "target_id": "123", "artifact_id": artifactID, "device_type": "IPHONE_65",
+	}
+	assertChallenge(call(readOnly, "prepare_workflow", workflowArgs, true))
+	call(other, "prepare_workflow", workflowArgs, true)
+	var workflowPreview server.WorkflowPreview
+	decode(call(writer, "prepare_workflow", workflowArgs, false), &workflowPreview)
+	if workflowPreview.ConfirmationToken == "" || workflowPreview.Plan.Artifact == nil ||
+		workflowPreview.Plan.Artifact.ID != artifactID || workflowPreview.Plan.Request.TargetID != "123" ||
+		len(workflowPreview.Plan.Reconcile) == 0 || len(backend.workflowCalls) != 0 {
+		t.Fatalf("invalid workflow preview: %+v", workflowPreview)
+	}
+	workflowToken := map[string]any{"confirmation_token": workflowPreview.ConfirmationToken}
+	assertChallenge(call(readOnly, "execute_workflow", workflowToken, true))
+	call(other, "execute_workflow", workflowToken, true)
+	call(writer, "execute_write", workflowToken, true)
+	if len(backend.workflowCalls) != 0 || len(backend.calls) != 0 {
+		t.Fatal("unauthorized or cross-tool workflow executed")
+	}
+	var outcome server.WorkflowOutcome
+	decode(call(refreshed, "execute_workflow", workflowToken, false), &outcome)
+	if outcome.Outcome != "cli_succeeded" || len(outcome.Reconcile) == 0 || len(backend.workflowCalls) != 1 {
+		t.Fatalf("unexpected workflow outcome: %+v", outcome)
+	}
+	executed := <-backend.workflowCalls
+	expected, _ := json.Marshal(workflowPreview.Plan)
+	actual, _ := json.Marshal(executed)
+	if string(expected) != string(actual) {
+		t.Fatal("executed workflow differs from approved plan")
+	}
+	call(writer, "execute_workflow", workflowToken, true)
+
+	// A potentially partial upstream failure must require reconciliation, not retry.
+	workflowArgs["target_id"] = "456"
+	decode(call(writer, "prepare_workflow", workflowArgs, false), &workflowPreview)
+	workflowToken = map[string]any{"confirmation_token": workflowPreview.ConfirmationToken}
+	outcome = server.WorkflowOutcome{}
+	decode(call(writer, "execute_workflow", workflowToken, false), &outcome)
+	if outcome.Outcome != "unknown" || outcome.JSON != "" || len(outcome.Reconcile) == 0 ||
+		!strings.Contains(outcome.Message, "Do not retry automatically") ||
+		strings.Contains(outcome.Message, "private fixture failure") || len(backend.workflowCalls) != 1 {
+		t.Fatalf("unexpected uncertain workflow outcome: %+v", outcome)
+	}
+	<-backend.workflowCalls
+	call(writer, "execute_workflow", workflowToken, true)
+	if len(backend.workflowCalls) != 0 || len(backend.calls) != 0 {
+		t.Fatal("replayed workflow executed")
 	}
 }
 

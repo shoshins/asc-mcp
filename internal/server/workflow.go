@@ -21,6 +21,10 @@ type WorkflowPreview struct {
 	ExpiresAt         string           `json:"expires_at"`
 }
 
+type ExecuteWorkflowInput struct {
+	ConfirmationToken string `json:"confirmation_token" jsonschema:"Token returned by prepare_workflow for the explicitly approved plan"`
+}
+
 type WorkflowOutcome struct {
 	Outcome   string             `json:"outcome"`
 	JSON      string             `json:"json,omitempty"`
@@ -52,7 +56,7 @@ func (s *service) prepareWorkflow(ctx context.Context, call *mcp.CallToolRequest
 	return nil, WorkflowPreview{Plan: plan, ConfirmationToken: token, ExpiresAt: expires.UTC().Format(time.RFC3339)}, nil
 }
 
-func (s *service) executeWorkflow(ctx context.Context, call *mcp.CallToolRequest, in ExecuteInput) (*mcp.CallToolResult, WorkflowOutcome, error) {
+func (s *service) executeWorkflow(ctx context.Context, call *mcp.CallToolRequest, in ExecuteWorkflowInput) (*mcp.CallToolResult, WorkflowOutcome, error) {
 	principal, denied := s.authorize(call, true)
 	if denied != nil {
 		return denied, WorkflowOutcome{}, nil
