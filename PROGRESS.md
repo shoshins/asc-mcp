@@ -11,6 +11,7 @@
 - OAuth-protected stateless Streamable HTTP with exact resource audience, issuer, subject, signature, expiry and operation-scope checks, and OAuth client-bound confirmation tokens.
 - Offline HTTP tests with a generated RSA key, TLS JWKS fixture and the official MCP client; resource metadata, denial cases, authorized reads/writes and cross-client confirmation isolation.
 - Bounded JWKS refresh with sanitized failure/recovery logs, whole-snapshot replacement, a 15-minute maximum age, and signing-key operation restrictions.
+- Local container build recipe with checksum-verified upstream CLI, non-root scratch runtime, read-only filesystem guidance and an offline stdio smoke test in CI.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
@@ -18,7 +19,7 @@
 1. Configure a compatible real OAuth provider/client and validate its end-to-end authorization flow over a private HTTPS tunnel before any production use.
 2. Dedicated typed workflows for frequently used ASC operations and complex upload/release workflows; bounded download adapters for the two file-backed reporting endpoints and other supported CLI-only capabilities.
 3. Structured error classification, explicit response pagination and operation coverage review against the pinned release.
-4. Hardened container, reproducible releases, dependency/license/secret scanning and SBOM; client integration documentation.
+4. Verify the hardened container on supported architectures; pin the build image digest, verify reproducible releases and complete dependency/license/secret scanning and SBOM; client integration documentation.
 5. Authorized staging verification and release review. Never use production mutations as automated tests.
 
 The server remains a private development preview. Deployment configuration and credentials do not belong in this repository.

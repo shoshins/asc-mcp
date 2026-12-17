@@ -1,0 +1,44 @@
+# Container development preview
+
+Build locally with Docker BuildKit:
+
+```sh
+docker build --platform linux/amd64 -t asc-cli-mcp:dev .
+```
+
+Use `linux/arm64` on ARM hosts. The image contains the two statically linked
+executables, trust certificates, timezone data and upstream license notices,
+with no shell or package manager. The upstream CLI release is checksum-verified.
+The process runs as UID/GID 65532. This is an unpublished development image;
+a complete transitive license audit, SBOM and reproducible-release verification
+are still required before distribution.
+
+Example local stdio configuration (credentials are operator-owned; do not
+include them in the image or repository):
+
+```sh
+docker run --rm -i \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --memory=256m --pids-limit=64 \
+  --mount type=bind,src=/absolute/path/AuthKey.p8,dst=/run/asc/AuthKey.p8,readonly \
+  --env ASC_KEY_ID --env ASC_ISSUER_ID \
+  --env ASC_PRIVATE_KEY_PATH=/run/asc/AuthKey.p8 \
+  asc-cli-mcp:dev
+```
+
+The mounted key must be a regular file owned and readable by UID 65532 in
+the container, with no group or other permission bits. Use a dedicated
+read-only secret mount; keep the original private key protected. No port is
+published by default. Keep stdout reserved for the MCP protocol.
+
+For HTTP mode, explicitly set the OAuth configuration documented in
+[remote authentication](remote-authentication.md), and set
+`MCP_TRANSPORT=http` and `MCP_LISTEN_ADDR=0.0.0.0:8080` inside the container.
+Place the container on a private network behind a trusted HTTPS reverse proxy
+or tunnel. Do not publish its unauthenticated transport directly. Do not use
+real credentials until the authorized staging and OAuth integration checks
+have been completed.
+
+The container smoke test uses a dummy key file and offline MCP catalog tools.
+It does not authenticate to App Store Connect.

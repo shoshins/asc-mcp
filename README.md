@@ -2,7 +2,7 @@
 
 A Model Context Protocol server for App Store Connect, backed by the [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI).
 
-**Status:** Development preview. Stdio and OAuth-protected Streamable HTTP transports are implemented and tested with fixtures. Real-provider/client integration, bounded report downloads and release packaging are pending.
+**Status:** Development preview. Stdio and OAuth-protected Streamable HTTP transports are implemented and tested with fixtures. Real-provider/client integration, bounded report downloads and release verification are pending.
 
 ## Scope
 
@@ -18,7 +18,7 @@ App Store Connect UI-only features and operations unavailable to the configured 
 
 ## Local development preview
 
-Go 1.25 or newer and the reviewed upstream `asc` 7.19.2 binary are required. The server checks the CLI's SHA-256 digest at startup. Use the official released binary for your platform and a team API key stored in a file readable only by its owner.
+Go 1.27.5 or newer and the reviewed upstream `asc` 7.19.2 binary are required. The server checks the CLI's SHA-256 digest at startup. Use the official released binary for your platform and a team API key stored in a file readable only by its owner.
 
 ```sh
 go build -o asc-cli-mcp ./cmd/asc-cli-mcp
@@ -40,6 +40,8 @@ Configure your local MCP client to launch the binary over stdio with these opera
 | `execute_write` | Consume a single-use, five-minute token for the prepared request. |
 
 The JSON API passthrough supports GET, POST, PATCH and DELETE. Six specialized read endpoints (app/build performance metrics, performance overview, diagnostic logs and subscription/IAP offer-code values) are also supported through fixed CLI adapters. The catalog exposes the selected adapter as `json_api`, `specialized_cli`, or `pending`; `json_supported` continues to describe the upstream raw JSON passthrough. Sales and finance report downloads, upload workflows and other CLI-only operations remain pending. Discoverability in the catalog does not guarantee availability for the configured key or JSON transport. The preview is not an Apple dry run: the CLI validates the detailed schema when executing. After an ambiguous failure, inspect the current state before preparing another write.
+
+A local development container can also be built; see [container instructions](docs/container.md). No public image is published.
 
 ## Remote development preview
 
