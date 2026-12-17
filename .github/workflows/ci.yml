@@ -1,0 +1,185 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: linux_amd64
+          - os: ubuntu-24.04-arm
+            asset: linux_arm64
+          - os: macos-latest
+            asset: macOS_arm64
+          - os: macos-15-intel
+            asset: macOS_amd64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Resolve dependencies
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          go mod verify
+      - name: Format
+        run: |
+          unformatted="$(gofmt -l $(git ls-files '*.go'))"
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./cmd/asc-cli-mcp
+      - name: Test
+        run: go test -race -count=1 -timeout=60s ./...
+      - name: Verify released CLI schema
+        shell: bash
+        env:
+          EXPECTED_ASSET: ${{ matrix.asset }}
+        run: |
+          case "$(uname -s)/$(uname -m)" in
+            Linux/x86_64) asset=linux_amd64 ;;
+            Linux/aarch64) asset=linux_arm64 ;;
+            Darwin/x86_64) asset=macOS_amd64 ;;
+            Darwin/arm64) asset=macOS_arm64 ;;
+            *) exit 1 ;;
+          esac
+          test "$asset" = "$EXPECTED_ASSET"
+          curl --fail --silent --show-error --location --retry 2 \
+            "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.19.2/asc_7.19.2_${asset}" \
+            --output "$RUNNER_TEMP/asc"
+          chmod 500 "$RUNNER_TEMP/asc"
+          ASC_TEST_CLI_PATH="$RUNNER_TEMP/asc" go test -v -run '^TestPinnedCLISchema$' ./internal/asc
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Scan Git history for secrets
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          report=$(mktemp "$RUNNER_TEMP/gitleaks.XXXXXX.json")
+          trap 'rm -f "$report"' EXIT
+          status=0
+          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" --redact=100 --no-banner \
+            --report-format json --report-path "$report" . || status=$?
+          # Report only diagnostic coordinates, never match text or secret values.
+          if [[ $status != 0 && -s "$report" ]]; then
+            python3 -c 'import json,sys; print(json.dumps([{k: f.get(k) for k in ("RuleID", "File", "StartLine", "Commit", "Fingerprint")} for f in json.load(open(sys.argv[1]))], indent=2))' "$report"
+          fi
+          exit "$status"
+      - name: Check commit attribution trailers
+        if: ${{ !cancelled() }}
+        run: |
+          if git log --format=%B HEAD | grep -Ei '^Co-authored-by:.*(codex|chatgpt|openai|claude|anthropic|copilot)' >/dev/null; then
+            echo "Prohibited automated co-author trailer found in commit history" >&2
+            exit 1
+          fi
+      - name: Check Go vulnerabilities
+        if: ${{ !cancelled() }}
+        run: |
+          GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$RUNNER_TEMP/govulncheck" -scan package -show verbose ./...
+      - name: Verify reproducible wrapper executable
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          export CGO_ENABLED=0
+          mkdir "$RUNNER_TEMP/source-copy"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/source-copy"
+          go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-first" ./cmd/asc-cli-mcp
+          (
+            cd "$RUNNER_TEMP/source-copy"
+            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-second" ./cmd/asc-cli-mcp
+          )
+          cmp "$RUNNER_TEMP/wrapper-first" "$RUNNER_TEMP/wrapper-second"
+      - name: Verify linked Go module notices
+        if: ${{ !cancelled() }}
+        run: CGO_ENABLED=0 bash scripts/collect-go-licenses.sh "$RUNNER_TEMP/go-module-licenses"
+  container:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+            scanner: Linux-64bit
+            scanner_sha256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+          - os: ubuntu-24.04-arm
+            arch: arm64
+            scanner: Linux-ARM64
+            scanner_sha256: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Inspect build image
+        run: docker buildx imagetools inspect golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+      - name: Build native Linux development image
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          case "$(uname -m)" in
+            x86_64) native=amd64 ;;
+            aarch64) native=arm64 ;;
+            *) exit 1 ;;
+          esac
+          test "$native" = "$TARGET_ARCH"
+          docker build --platform "linux/$TARGET_ARCH" -t asc-cli-mcp:ci .
+          test "$(docker image inspect --format '{{.Architecture}}' asc-cli-mcp:ci)" = "$TARGET_ARCH"
+      - name: Offline container smoke test
+        run: python3 scripts/container-smoke.py
+      - name: Install pinned container scanner
+        env:
+          SCANNER_ASSET: ${{ matrix.scanner }}
+          SCANNER_SHA256: ${{ matrix.scanner_sha256 }}
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_${SCANNER_ASSET}.tar.gz" \
+            --output "$RUNNER_TEMP/trivy.tar.gz"
+          echo "$SCANNER_SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+      - name: Generate container SBOM
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx \
+            --output "$RUNNER_TEMP/asc-cli-mcp-linux-$TARGET_ARCH.cdx.json" asc-cli-mcp:ci
+      - name: Check container vulnerabilities
+        run: |
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln \
+            --severity HIGH,CRITICAL --exit-code 1 --no-progress asc-cli-mcp:ci
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: container-sbom-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/asc-cli-mcp-linux-${{ matrix.arch }}.cdx.json
+          if-no-files-found: error
+          retention-days: 14

@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposed, pending a compatibility proof against a pinned App Store Connect CLI release and the official MCP Go SDK.
+Status: development preview. The pinned CLI, stdio and authenticated Streamable HTTP transport are implemented and tested with offline fixtures. Actual OAuth-provider/client interoperability and private deployment remain unverified.
 
 ## Decision
 
@@ -24,7 +24,7 @@ App Store Connect API
 
 - Credentials and executable configuration are operator-controlled; the model never receives private key material or raw authentication state.
 - A single authorized principal is supported first; multi-principal deployments must prove isolation before enabling shared access.
-- No generic shell commands, arbitrary file paths, credentials retrieval, arbitrary outbound destinations, or bypass of validated operation paths.
+- No generic shell commands, arbitrary file paths, credentials retrieval, arbitrary outbound destinations, or bypass of validated operation paths. Raw API responses remove capability-bearing upload operations before returning JSON, so read-only tools cannot disclose these presigned mutation URLs and headers.
 - Provide dedicated workflow tools where semantics or multi-step behavior matter. Expose a small searchable catalog and typed executor for remaining supported public API operations. Bind method, path parameters, query and body to a validated catalog entry; do not treat a raw URL or method as authoritative.
 - Read/write is the product's target, not an artificially read-only tool subset. Separate operation capabilities from authentication. Authorize every call and assign accurate MCP read-only/destructive/idempotency annotations. High-impact changes use a bounded, expiring confirmation bound to the exact operation and input; retry does not imply approval.
 - Use structured CLI results and stable error categories; cap output, enforce deadline/concurrency, redact secrets, and distinguish HTTP errors and partial success. Never retry non-idempotent writes blindly.
@@ -34,6 +34,12 @@ App Store Connect API
 ## Compatibility proof
 
 Pin an upstream release with reviewed checksum and license; use the published CLI's JSON output, authenticated API passthrough, confirmation semantics, and supported platform binaries. Verify argument syntax from the release rather than its main branch or old examples. Test default network targets, failure behavior, environment inheritance, path validation, cancellation, and response limits. Do not execute Apple mutations with production credentials in tests.
+
+## Current implementation
+
+The server exposes five schema-backed tools for searchable discovery, exact schema inspection, one-page JSON reads, write previews and one-time write execution. Three additional tools expose the caller's artifact staging namespace, typed workflow previews and one-time workflow execution. Media, build upload, release staging and review workflows use the same principal-bound confirmation store as API writes; their tokens cannot be exchanged between tool families. Workflow failures may be partial and return reconciliation reads rather than authorizing retries. The catalog is loaded from the pinned CLI at startup instead of maintaining a second endpoint index. Each search entry reports whether the JSON passthrough can handle it and identifies the selected adapter. A single-use token stores the exact prepared request for five minutes; the client must obtain user approval before using it. After dispatch, generic mutations return a structured CLI success, proven pre-dispatch failure or unknown remote outcome. Reconciliation suggestions are limited to exact GET templates in the loaded catalog; no retry is automatic, and disconnects before result delivery require inspection of remote state. The token itself is not an authorization credential or proof of human approval. The server is single-operator and must not be used as an unauthenticated remote service. The optional HTTP listener uses independent stateless MCP requests, verified RFC 9068 access tokens, a configured issuer/resource/subject, trusted JWKS, per-tool scopes and client-bound confirmation tokens. See [remote authentication](remote-authentication.md).
+
+The reviewed release contains 1,342 indexed operations, of which eight use specialized non-JSON adapters. The sales and finance adapters launch a dedicated subprocess with a hard per-file limit of 8 MiB, fixed private paths and a pinned executable. The parent bounds gzip expansion and JSON serialization to the response limit and removes the temporary workspace. No report artifact path is returned to clients. Catalog and schema compatibility are verified without making Apple API requests. Actual availability and results depend on Apple API access and permissions.
 
 ## Verification
 

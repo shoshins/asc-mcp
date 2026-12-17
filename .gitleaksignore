@@ -1,0 +1,3 @@
+# Historical false positive: runtime ASC_PRIVATE_KEY_PATH assignment, not a literal key or path.
+# Scope only this specific reviewed historical finding; do not suppress the generic-api-key rule.
+457b598dcdae4601ec6aba296bb0b05af6ac09df:internal/asc/runner.go:generic-api-key:159
