@@ -64,6 +64,9 @@ func TestWorkflowCommands(t *testing.T) {
 
 func TestArtifactBoundary(t *testing.T) {
 	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
 	principal := strings.Repeat("a", 64)
 	id, path := stageFixture(t, root, principal, "png", pngFixture)
 	r := fakeRunner(t, "exit 99", func(c *Config) { c.ArtifactDir = root })
@@ -135,6 +138,9 @@ func TestArtifactBoundary(t *testing.T) {
 
 func TestWorkflowUploadSnapshot(t *testing.T) {
 	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
 	id, original := stageFixture(t, root, "local", "png", pngFixture)
 	r := fakeRunner(t, `[ "$1" = screenshots ] && [ "$2" = upload ] || exit 10
 [ "$5" = --path ] && [ -f "$6" ] || exit 11
