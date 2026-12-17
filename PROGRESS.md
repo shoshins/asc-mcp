@@ -17,6 +17,7 @@
 - Generic confirmed writes expose structured CLI success, proven pre-dispatch failure or unknown remote outcome, with catalog-backed reconciliation hints and no token reuse. Offline protocol and process fixtures exercise failures before and after dispatch.
 - Raw API output strips capability-bearing `uploadOperations` fields recursively for read and write results; regression tests cover nested data, escaped keys, duplicate parent keys and exact JSON numbers.
 - Container packaging collects root-level license and notice files from linked wrapper Go modules. CI includes Git history secret scanning, automated attribution-trailer checks, Go package-level vulnerability analysis, a same-toolchain wrapper reproducibility check, a Linux/amd64 image vulnerability gate and a CycloneDX SBOM artifact. Release verification remains pending.
+- Updated `golang.org/x/sys` to the fixed version for GO-2026-5024, a Windows-only advisory outside the current supported platforms.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
@@ -24,7 +25,7 @@
 1. Configure a compatible real OAuth provider/client and validate its end-to-end authorization flow over a private HTTPS tunnel before any production use.
 2. Metadata-directory release staging and durable checkpoint recovery, explicit media replacement workflows, other CLI-only capabilities, large-transfer acceptance and durable background operation status.
 3. Further Apple-specific error classification, durable reconciliation, explicit response pagination and operation coverage review against the pinned release.
-4. Verify the hardened container on supported architectures; verify full release reproducibility, review third-party license obligations (including the upstream CLI's transitive dependencies), triage the reported module-level vulnerability (outside the imported package result), restore compatible Go call-graph vulnerability analysis and generate per-platform SBOMs; client integration documentation.
+4. Verify the hardened container on supported architectures; verify full release reproducibility, review third-party license obligations (including the upstream CLI's transitive dependencies), restore compatible Go call-graph vulnerability analysis and generate per-platform SBOMs; client integration documentation.
 5. Authorized staging verification and release review. Never use production mutations as automated tests.
 
 The server remains a private development preview. Deployment configuration and credentials do not belong in this repository.
