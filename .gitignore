@@ -1,0 +1,15 @@
+# Local build products
+/bin/
+/dist/
+/coverage.out
+*.test
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.p8
+*.pem
+*.key
+/secrets/
+/config.local.json
