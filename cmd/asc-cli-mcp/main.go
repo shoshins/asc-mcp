@@ -16,9 +16,9 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	runner, err := asc.New(asc.Config{
-		Executable: os.Getenv("ASC_CLI_PATH"),
-		KeyID: os.Getenv("ASC_KEY_ID"),
-		IssuerID: os.Getenv("ASC_ISSUER_ID"),
+		Executable:     os.Getenv("ASC_CLI_PATH"),
+		KeyID:          os.Getenv("ASC_KEY_ID"),
+		IssuerID:       os.Getenv("ASC_ISSUER_ID"),
 		PrivateKeyPath: os.Getenv("ASC_PRIVATE_KEY_PATH"),
 	})
 	if err != nil {

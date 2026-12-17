@@ -23,7 +23,7 @@ esac`, nil)
 }
 
 func TestCanonicalRequest(t *testing.T) {
-	req := Request{Operation: Operation{Method:"GET", Path:"/v1/apps/{id}/builds"}, IDs: []string{"123"}, Query: map[string]string{"filter[app]":"a&b", "limit":"42"}}
+	req := Request{Operation: Operation{Method: "GET", Path: "/v1/apps/{id}/builds"}, IDs: []string{"123"}, Query: map[string]string{"filter[app]": "a&b", "limit": "42"}}
 	got, err := req.Validate()
 	if err != nil || got != "/v1/apps/123/builds?filter%5Bapp%5D=a%26b&limit=42" {
 		t.Fatalf("invalid path: %s, %v", got, err)
@@ -42,7 +42,7 @@ func TestMutationConfirmationAndBody(t *testing.T) {
 [ -z "$ASC_READ_ONLY" ] || exit 12
 IFS= read -r body || :
 printf '%s' "$body"`, nil)
-	req := Request{Operation: Operation{Method:"PATCH", Path:"/v1/apps/{id}"}, IDs: []string{"123"}, Body: `{"data":{"type":"apps","id":"123"}}`}
+	req := Request{Operation: Operation{Method: "PATCH", Path: "/v1/apps/{id}"}, IDs: []string{"123"}, Body: `{"data":{"type":"apps","id":"123"}}`}
 	if _, err := r.Execute(context.Background(), req, false); !errors.Is(err, ErrUnconfirmed) {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -54,13 +54,13 @@ printf '%s' "$body"`, nil)
 
 func TestInvalidRequestEnvelopes(t *testing.T) {
 	for _, req := range []Request{
-		{Operation:Operation{Method:"PUT", Path:"/v1/apps"}},
-		{Operation:Operation{Method:"GET", Path:"https://example.com/v1/apps"}},
-		{Operation:Operation{Method:"GET", Path:"/v1/apps?limit=2"}},
-		{Operation:Operation{Method:"GET", Path:"/v1/apps"}, Body:"{}"},
-		{Operation:Operation{Method:"POST", Path:"/v1/apps"}, Body:"[]"},
-		{Operation:Operation{Method:"POST", Path:"/v1/apps"}, Body:"null"},
-		{Operation:Operation{Method:"GET", Path:"/v1/apps"}, Query:map[string]string{"--confirm":"true"}},
+		{Operation: Operation{Method: "PUT", Path: "/v1/apps"}},
+		{Operation: Operation{Method: "GET", Path: "https://example.com/v1/apps"}},
+		{Operation: Operation{Method: "GET", Path: "/v1/apps?limit=2"}},
+		{Operation: Operation{Method: "GET", Path: "/v1/apps"}, Body: "{}"},
+		{Operation: Operation{Method: "POST", Path: "/v1/apps"}, Body: "[]"},
+		{Operation: Operation{Method: "POST", Path: "/v1/apps"}, Body: "null"},
+		{Operation: Operation{Method: "GET", Path: "/v1/apps"}, Query: map[string]string{"--confirm": "true"}},
 	} {
 		if _, err := req.Validate(); err == nil {
 			t.Fatalf("accepted invalid request: %#v", req)

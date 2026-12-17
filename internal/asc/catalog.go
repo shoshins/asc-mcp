@@ -13,13 +13,13 @@ const maxBodyBytes = 256 << 10
 
 var (
 	segmentPattern = regexp.MustCompile("^[A-Za-z0-9_~.-]{1,256}$")
-	queryPattern = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_]*(\\[[A-Za-z0-9_]+\\])?$")
+	queryPattern   = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_]*(\\[[A-Za-z0-9_]+\\])?$")
 )
 
 // Operation identifies an endpoint in the pinned CLI's schema.
 type Operation struct {
-	Method string `json:"method"`
-	Path string `json:"path"`
+	Method         string `json:"method"`
+	Path           string `json:"path"`
 	ResponseSchema string `json:"responseSchema,omitempty"`
 }
 
@@ -55,9 +55,9 @@ func isMethod(method string) bool {
 // Request contains structured API input, never CLI arguments.
 type Request struct {
 	Operation Operation
-	IDs []string
-	Query map[string]string
-	Body string
+	IDs       []string
+	Query     map[string]string
+	Body      string
 }
 
 // ListOperations reads the compact, local schema index.

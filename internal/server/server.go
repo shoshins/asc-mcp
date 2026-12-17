@@ -18,8 +18,8 @@ import (
 
 const (
 	confirmationTTL = 5 * time.Minute
-	maxPending = 64
-	pageSize = 50
+	maxPending      = 64
+	pageSize        = 50
 )
 
 type Backend interface {
@@ -34,11 +34,11 @@ type pendingWrite struct {
 }
 
 type service struct {
-	backend Backend
+	backend    Backend
 	operations map[string]asc.Operation
-	sorted []string
-	mu sync.Mutex
-	pending map[string]pendingWrite
+	sorted     []string
+	mu         sync.Mutex
+	pending    map[string]pendingWrite
 }
 
 // New constructs a single-operator stdio server. The pending confirmation store
@@ -49,9 +49,9 @@ func New(ctx context.Context, backend Backend) (*mcp.Server, error) {
 		return nil, err
 	}
 	s := &service{
-		backend: backend,
+		backend:    backend,
 		operations: make(map[string]asc.Operation, len(ops)),
-		pending: make(map[string]pendingWrite),
+		pending:    make(map[string]pendingWrite),
 	}
 	for _, op := range ops {
 		if _, exists := s.operations[op.ID()]; exists {
@@ -74,22 +74,22 @@ func New(ctx context.Context, backend Backend) (*mcp.Server, error) {
 }
 
 type SearchInput struct {
-	Query string `json:"query,omitempty" jsonschema:"Case-insensitive substring of method and path"`
-	Offset int `json:"offset,omitempty" jsonschema:"Zero-based result offset; page size is 50"`
+	Query  string `json:"query,omitempty" jsonschema:"Case-insensitive substring of method and path"`
+	Offset int    `json:"offset,omitempty" jsonschema:"Zero-based result offset; page size is 50"`
 }
 
 type CatalogEntry struct {
-	OperationID string `json:"operation_id"`
-	Method string `json:"method"`
-	Path string `json:"path"`
+	OperationID    string `json:"operation_id"`
+	Method         string `json:"method"`
+	Path           string `json:"path"`
 	ResponseSchema string `json:"response_schema,omitempty"`
-	JSONSupported bool `json:"json_supported"`
+	JSONSupported  bool   `json:"json_supported"`
 }
 
 type SearchOutput struct {
 	Operations []CatalogEntry `json:"operations"`
-	Total int `json:"total"`
-	NextOffset int `json:"next_offset,omitempty"`
+	Total      int            `json:"total"`
+	NextOffset int            `json:"next_offset,omitempty"`
 }
 
 func (s *service) search(_ context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
@@ -119,10 +119,10 @@ type OperationInput struct {
 }
 
 type RequestInput struct {
-	OperationID string `json:"operation_id" jsonschema:"Exact method and path template returned by search_operations"`
-	IDs []string `json:"ids,omitempty" jsonschema:"Values of the path placeholders in left-to-right order"`
-	Query map[string]string `json:"query,omitempty" jsonschema:"Documented query parameters, with raw unescaped values"`
-	Body string `json:"body,omitempty" jsonschema:"JSON object request body as a string; omit for GET or bodyless writes"`
+	OperationID string            `json:"operation_id" jsonschema:"Exact method and path template returned by search_operations"`
+	IDs         []string          `json:"ids,omitempty" jsonschema:"Values of the path placeholders in left-to-right order"`
+	Query       map[string]string `json:"query,omitempty" jsonschema:"Documented query parameters, with raw unescaped values"`
+	Body        string            `json:"body,omitempty" jsonschema:"JSON object request body as a string; omit for GET or bodyless writes"`
 }
 
 type JSONOutput struct {
@@ -172,11 +172,11 @@ func (s *service) read(ctx context.Context, _ *mcp.CallToolRequest, in RequestIn
 }
 
 type Preview struct {
-	Method string `json:"method"`
-	Path string `json:"path"`
-	Body string `json:"body,omitempty"`
+	Method            string `json:"method"`
+	Path              string `json:"path"`
+	Body              string `json:"body,omitempty"`
 	ConfirmationToken string `json:"confirmation_token"`
-	ExpiresAt string `json:"expires_at"`
+	ExpiresAt         string `json:"expires_at"`
 }
 
 func (s *service) prepare(_ context.Context, _ *mcp.CallToolRequest, in RequestInput) (*mcp.CallToolResult, Preview, error) {

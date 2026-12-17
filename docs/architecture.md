@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposed, pending a compatibility proof against a pinned App Store Connect CLI release and the official MCP Go SDK.
+Status: stdio development preview. The pinned CLI and official Go MCP SDK are integrated and verified against the released offline schema; authenticated remote transport remains planned.
 
 ## Decision
 
@@ -34,6 +34,12 @@ App Store Connect API
 ## Compatibility proof
 
 Pin an upstream release with reviewed checksum and license; use the published CLI's JSON output, authenticated API passthrough, confirmation semantics, and supported platform binaries. Verify argument syntax from the release rather than its main branch or old examples. Test default network targets, failure behavior, environment inheritance, path validation, cancellation, and response limits. Do not execute Apple mutations with production credentials in tests.
+
+## Current implementation
+
+The stdio server exposes five tools for searchable discovery, exact schema inspection, one-page JSON reads, write previews and one-time write execution. The catalog is loaded from the pinned CLI at startup instead of maintaining a second endpoint index. Each search entry reports whether the JSON passthrough can handle it. A single-use token stores the exact prepared request for five minutes; the client must obtain user approval before using it. The token itself is not an authorization credential or proof of human approval. The server is single-operator and must not be used as an unauthenticated remote service.
+
+The reviewed release contains 1,342 indexed operations, of which eight require specialized non-JSON adapters. Catalog and schema compatibility are verified without making Apple API requests. Actual availability and results depend on Apple API access and permissions.
 
 ## Verification
 
