@@ -10,7 +10,7 @@ You can expect an acknowledgement within 7 days. Fixes are released as patch ver
 
 ## Supported versions
 
-During the preview (0.x), only the latest release receives security fixes.
+Only the latest release receives security fixes.
 
 ## Scope
 
