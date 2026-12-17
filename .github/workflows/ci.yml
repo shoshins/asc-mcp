@@ -7,8 +7,17 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            asset: linux_amd64
+          - os: ubuntu-24.04-arm
+            asset: linux_arm64
+          - os: macos-latest
+            asset: macOS_arm64
+          - os: macos-15-intel
+            asset: macOS_amd64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -39,6 +48,8 @@ jobs:
         run: go test -race -count=1 -timeout=60s ./...
       - name: Verify released CLI schema
         shell: bash
+        env:
+          EXPECTED_ASSET: ${{ matrix.asset }}
         run: |
           case "$(uname -s)/$(uname -m)" in
             Linux/x86_64) asset=linux_amd64 ;;
@@ -47,6 +58,7 @@ jobs:
             Darwin/arm64) asset=macOS_arm64 ;;
             *) exit 1 ;;
           esac
+          test "$asset" = "$EXPECTED_ASSET"
           curl --fail --silent --show-error --location --retry 2 \
             "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.19.2/asc_7.19.2_${asset}" \
             --output "$RUNNER_TEMP/asc"
@@ -111,7 +123,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: CGO_ENABLED=0 bash scripts/collect-go-licenses.sh "$RUNNER_TEMP/go-module-licenses"
   container:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+            scanner: Linux-64bit
+            scanner_sha256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+          - os: ubuntu-24.04-arm
+            arch: arm64
+            scanner: Linux-ARM64
+            scanner_sha256: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -119,28 +143,43 @@ jobs:
           persist-credentials: false
       - name: Inspect build image
         run: docker buildx imagetools inspect golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
-      - name: Build Linux development image
-        run: docker build --platform linux/amd64 -t asc-cli-mcp:ci .
+      - name: Build native Linux development image
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          case "$(uname -m)" in
+            x86_64) native=amd64 ;;
+            aarch64) native=arm64 ;;
+            *) exit 1 ;;
+          esac
+          test "$native" = "$TARGET_ARCH"
+          docker build --platform "linux/$TARGET_ARCH" -t asc-cli-mcp:ci .
+          test "$(docker image inspect --format '{{.Architecture}}' asc-cli-mcp:ci)" = "$TARGET_ARCH"
       - name: Offline container smoke test
         run: python3 scripts/container-smoke.py
       - name: Install pinned container scanner
+        env:
+          SCANNER_ASSET: ${{ matrix.scanner }}
+          SCANNER_SHA256: ${{ matrix.scanner_sha256 }}
         run: |
           curl --fail --silent --show-error --location --retry 2 \
-            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_${SCANNER_ASSET}.tar.gz" \
             --output "$RUNNER_TEMP/trivy.tar.gz"
-          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          echo "$SCANNER_SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
       - name: Generate container SBOM
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx \
-            --output "$RUNNER_TEMP/asc-cli-mcp-linux-amd64.cdx.json" asc-cli-mcp:ci
+            --output "$RUNNER_TEMP/asc-cli-mcp-linux-$TARGET_ARCH.cdx.json" asc-cli-mcp:ci
       - name: Check container vulnerabilities
         run: |
           "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln \
             --severity HIGH,CRITICAL --exit-code 1 --no-progress asc-cli-mcp:ci
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: container-sbom-linux-amd64
-          path: ${{ runner.temp }}/asc-cli-mcp-linux-amd64.cdx.json
+          name: container-sbom-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/asc-cli-mcp-linux-${{ matrix.arch }}.cdx.json
           if-no-files-found: error
           retention-days: 14

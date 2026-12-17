@@ -11,11 +11,12 @@ executables, trust certificates, timezone data, upstream license notices and
 root-level notices for the wrapper's linked Go modules,
 with no shell or package manager. The build image is pinned by its manifest digest, and the upstream CLI release is checksum-verified.
 The process runs as UID/GID 65532. This is an unpublished development image;
-CI generates a Linux/amd64 CycloneDX SBOM, checks high/critical image vulnerabilities,
+CI builds and smoke-tests native Linux/amd64 and Linux/arm64 images and generates separate
+CycloneDX SBOMs and high/critical image vulnerability gates for both architectures,
 scans Git history for secrets, runs Go package-level vulnerability analysis and compares two wrapper
 builds from different source directories with the same toolchain. The audit gates do
 not establish that all third-party license obligations are satisfied or that all images
-and release artifacts are reproducible. Those reviews and multi-architecture verification
+and release artifacts are reproducible. Those reviews and complete release artifact verification
 remain required before distribution. Package-level analysis is intentionally conservative;
 call-graph scanning is pending a scanner version compatible with the project toolchain.
 
