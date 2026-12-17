@@ -24,7 +24,7 @@ App Store Connect API
 
 - Credentials and executable configuration are operator-controlled; the model never receives private key material or raw authentication state.
 - A single authorized principal is supported first; multi-principal deployments must prove isolation before enabling shared access.
-- No generic shell commands, arbitrary file paths, credentials retrieval, arbitrary outbound destinations, or bypass of validated operation paths.
+- No generic shell commands, arbitrary file paths, credentials retrieval, arbitrary outbound destinations, or bypass of validated operation paths. Raw API responses remove capability-bearing upload operations before returning JSON, so read-only tools cannot disclose these presigned mutation URLs and headers.
 - Provide dedicated workflow tools where semantics or multi-step behavior matter. Expose a small searchable catalog and typed executor for remaining supported public API operations. Bind method, path parameters, query and body to a validated catalog entry; do not treat a raw URL or method as authoritative.
 - Read/write is the product's target, not an artificially read-only tool subset. Separate operation capabilities from authentication. Authorize every call and assign accurate MCP read-only/destructive/idempotency annotations. High-impact changes use a bounded, expiring confirmation bound to the exact operation and input; retry does not imply approval.
 - Use structured CLI results and stable error categories; cap output, enforce deadline/concurrency, redact secrets, and distinguish HTTP errors and partial success. Never retry non-idempotent writes blindly.

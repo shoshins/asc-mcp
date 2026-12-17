@@ -41,13 +41,14 @@ func TestMutationConfirmationAndBody(t *testing.T) {
 [ "$4" = --confirm ] && [ "$5" = --body-file ] && [ "$6" = - ] && [ "$#" = 6 ] || exit 11
 [ -z "$ASC_READ_ONLY" ] || exit 12
 IFS= read -r body || :
+[ "$body" = '{"data":{"type":"apps","id":"123"}}' ] || exit 13
 printf '%s' "$body"`, nil)
 	req := Request{Operation: Operation{Method: "PATCH", Path: "/v1/apps/{id}"}, IDs: []string{"123"}, Body: `{"data":{"type":"apps","id":"123"}}`}
 	if _, err := r.Execute(context.Background(), req, false); !errors.Is(err, ErrUnconfirmed) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	got, err := r.Execute(context.Background(), req, true)
-	if err != nil || string(got) != req.Body {
+	if err != nil || string(got) != `{"data":{"id":"123","type":"apps"}}` {
 		t.Fatalf("unexpected response: %s, %v", got, err)
 	}
 }

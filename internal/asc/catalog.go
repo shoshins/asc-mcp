@@ -182,5 +182,9 @@ func (r *Runner) Execute(ctx context.Context, req Request, confirmed bool) (json
 			body = []byte(req.Body)
 		}
 	}
-	return r.run(ctx, args, body, readOnly)
+	data, err := r.run(ctx, args, body, readOnly)
+	if err != nil {
+		return nil, err
+	}
+	return redactUploadCapabilities(data, r.config.MaxOutputBytes)
 }

@@ -15,6 +15,7 @@
 - File-backed sales and finance report adapters with fixed output paths, subprocess file-size limits, bounded gzip decoding, JSON-wrapped TSV and isolated cleanup.
 - Typed media and prebuilt IPA/PKG uploads, release staging by copying existing version localization text, and review submission with a principal-bound operator staging namespace, content-addressed artifacts, expiration, private invocation snapshots, shared one-time confirmation and reconciliation guidance.
 - Generic confirmed writes expose structured CLI success, proven pre-dispatch failure or unknown remote outcome, with catalog-backed reconciliation hints and no token reuse. Offline protocol and process fixtures exercise failures before and after dispatch.
+- Raw API output strips capability-bearing `uploadOperations` fields recursively for read and write results; regression tests cover nested data, escaped keys, duplicate parent keys and exact JSON numbers.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
