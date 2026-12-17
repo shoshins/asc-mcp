@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -31,9 +32,11 @@ type Backend interface {
 type pendingWrite struct {
 	request asc.Request
 	expires time.Time
+	principal string
 }
 
 type service struct {
+	metadataURL string
 	backend    Backend
 	operations map[string]asc.Operation
 	sorted     []string
@@ -41,14 +44,26 @@ type service struct {
 	pending    map[string]pendingWrite
 }
 
-// New constructs a single-operator stdio server. The pending confirmation store
-// is scoped to this server instance; do not share it between remote principals.
+// New constructs a trusted local stdio server.
 func New(ctx context.Context, backend Backend) (*mcp.Server, error) {
+	return newServer(ctx, backend, "")
+}
+
+// NewRemote constructs a server that requires verified OAuth metadata on every call.
+func NewRemote(ctx context.Context, backend Backend, metadataURL string) (*mcp.Server, error) {
+	if metadataURL == "" {
+		return nil, errors.New("OAuth resource metadata URL is required")
+	}
+	return newServer(ctx, backend, metadataURL)
+}
+
+func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.Server, error) {
 	ops, err := backend.ListOperations(ctx)
 	if err != nil {
 		return nil, err
 	}
 	s := &service{
+		metadataURL: metadataURL,
 		backend:    backend,
 		operations: make(map[string]asc.Operation, len(ops)),
 		pending:    make(map[string]pendingWrite),
@@ -65,12 +80,67 @@ func New(ctx context.Context, backend Backend) (*mcp.Server, error) {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	destructive := true
 	write := &mcp.ToolAnnotations{DestructiveHint: &destructive}
-	mcp.AddTool(server, &mcp.Tool{Name: "search_operations", Annotations: readOnly, Description: "Search the pinned ASC API catalog by resource name or method. Returns exact operation IDs and paginated results."}, s.search)
-	mcp.AddTool(server, &mcp.Tool{Name: "describe_operation", Annotations: readOnly, Description: "Inspect the query parameters, request attributes and relationships for an exact operation ID before calling it."}, s.describe)
-	mcp.AddTool(server, &mcp.Tool{Name: "read_operation", Annotations: readOnly, Description: "Execute a catalog GET operation. Returns a single JSON response; use documented cursor parameters for further pages."}, s.read)
-	mcp.AddTool(server, &mcp.Tool{Name: "prepare_write", Annotations: readOnly, Description: "Prepare a POST, PATCH or DELETE. Returns the exact proposed request and a short-lived single-use token. Does not send a request to Apple. Present the complete preview for user approval before executing."}, s.prepare)
-	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Annotations: write, Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if Apple returns an error. Never retry automatically."}, s.execute)
+	mcp.AddTool(server, &mcp.Tool{Name: "search_operations", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Search the pinned ASC API catalog by resource name or method. Returns exact operation IDs and paginated results."}, s.search)
+	mcp.AddTool(server, &mcp.Tool{Name: "describe_operation", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Inspect the query parameters, request attributes and relationships for an exact operation ID before calling it."}, s.describe)
+	mcp.AddTool(server, &mcp.Tool{Name: "read_operation", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Execute a catalog GET operation. Returns a single JSON response; use documented cursor parameters for further pages."}, s.read)
+	mcp.AddTool(server, &mcp.Tool{Name: "prepare_write", Meta: s.securityMeta(true), Annotations: readOnly, Description: "Prepare a POST, PATCH or DELETE. Returns the exact proposed request and a short-lived single-use token. Does not send a request to Apple. Present the complete preview for user approval before executing."}, s.prepare)
+	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Meta: s.securityMeta(true), Annotations: write, Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if Apple returns an error. Never retry automatically."}, s.execute)
 	return server, nil
+}
+
+// OAuth scopes are enforced in addition to Apple API key permissions.
+const (
+	ReadScope = "asc:read"
+	WriteScope = "asc:write"
+)
+
+func (s *service) scopes(write bool) []string {
+	scopes := []string{ReadScope}
+	if write {
+		scopes = append(scopes, WriteScope)
+	}
+	return scopes
+}
+
+func (s *service) securityMeta(write bool) mcp.Meta {
+	if s.metadataURL == "" {
+		return nil
+	}
+	return mcp.Meta{"securitySchemes": []map[string]any{{"type": "oauth2", "scopes": s.scopes(write)}}}
+}
+
+// authorize checks the per-request token information provided by the SDK's
+// transport, never client-supplied tool arguments or a session's initial token.
+func (s *service) authorize(req *mcp.CallToolRequest, write bool) (string, *mcp.CallToolResult) {
+	if s.metadataURL == "" {
+		return "local", nil
+	}
+	code := "invalid_token"
+	description := "A valid access token is required."
+	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil {
+		info := req.Extra.TokenInfo
+		if info.UserID != "" && time.Now().Before(info.Expiration) {
+			allowed := true
+			for _, scope := range s.scopes(write) {
+				if !slices.Contains(info.Scopes, scope) {
+					allowed = false
+					break
+				}
+			}
+			if allowed {
+				return info.UserID, nil
+			}
+			code = "insufficient_scope"
+			description = "The access token is missing a required operation scope."
+		}
+	}
+	challenge := fmt.Sprintf("Bearer resource_metadata=%q, scope=%q, error=%q, error_description=%q",
+		s.metadataURL, strings.Join(s.scopes(write), " "), code, description)
+	return "", &mcp.CallToolResult{
+		IsError: true,
+		Content: []mcp.Content{&mcp.TextContent{Text: description}},
+		Meta: mcp.Meta{"mcp/www_authenticate": []string{challenge}},
+	}
 }
 
 type SearchInput struct {
@@ -92,7 +162,10 @@ type SearchOutput struct {
 	NextOffset int            `json:"next_offset,omitempty"`
 }
 
-func (s *service) search(_ context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+func (s *service) search(_ context.Context, call *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+	if _, denied := s.authorize(call, false); denied != nil {
+		return denied, SearchOutput{}, nil
+	}
 	out := SearchOutput{Operations: []CatalogEntry{}}
 	if in.Offset < 0 || len(in.Query) > 256 {
 		return nil, out, errors.New("invalid search parameters")
@@ -137,7 +210,10 @@ func (s *service) lookup(id string) (asc.Operation, error) {
 	return op, nil
 }
 
-func (s *service) describe(ctx context.Context, _ *mcp.CallToolRequest, in OperationInput) (*mcp.CallToolResult, JSONOutput, error) {
+func (s *service) describe(ctx context.Context, call *mcp.CallToolRequest, in OperationInput) (*mcp.CallToolResult, JSONOutput, error) {
+	if _, denied := s.authorize(call, false); denied != nil {
+		return denied, JSONOutput{}, nil
+	}
 	op, err := s.lookup(in.OperationID)
 	if err != nil {
 		return nil, JSONOutput{}, err
@@ -156,7 +232,10 @@ func (s *service) request(in RequestInput) (asc.Request, error) {
 	return req, err
 }
 
-func (s *service) read(ctx context.Context, _ *mcp.CallToolRequest, in RequestInput) (*mcp.CallToolResult, JSONOutput, error) {
+func (s *service) read(ctx context.Context, call *mcp.CallToolRequest, in RequestInput) (*mcp.CallToolResult, JSONOutput, error) {
+	if _, denied := s.authorize(call, false); denied != nil {
+		return denied, JSONOutput{}, nil
+	}
 	req, err := s.request(in)
 	if err != nil {
 		return nil, JSONOutput{}, err
@@ -179,7 +258,11 @@ type Preview struct {
 	ExpiresAt         string `json:"expires_at"`
 }
 
-func (s *service) prepare(_ context.Context, _ *mcp.CallToolRequest, in RequestInput) (*mcp.CallToolResult, Preview, error) {
+func (s *service) prepare(_ context.Context, call *mcp.CallToolRequest, in RequestInput) (*mcp.CallToolResult, Preview, error) {
+	principal, denied := s.authorize(call, true)
+	if denied != nil {
+		return denied, Preview{}, nil
+	}
 	req, err := s.request(in)
 	if err != nil {
 		return nil, Preview{}, err
@@ -208,7 +291,7 @@ func (s *service) prepare(_ context.Context, _ *mcp.CallToolRequest, in RequestI
 	if len(s.pending) >= maxPending {
 		return nil, Preview{}, errors.New("too many pending writes; wait for expiration")
 	}
-	s.pending[token] = pendingWrite{request: req, expires: expires}
+	s.pending[token] = pendingWrite{request: req, expires: expires, principal: principal}
 	return nil, Preview{Method: req.Operation.Method, Path: path, Body: req.Body, ConfirmationToken: token, ExpiresAt: expires.UTC().Format(time.RFC3339)}, nil
 }
 
@@ -216,12 +299,19 @@ type ExecuteInput struct {
 	ConfirmationToken string `json:"confirmation_token" jsonschema:"Token returned by prepare_write for the explicitly approved request"`
 }
 
-func (s *service) execute(ctx context.Context, _ *mcp.CallToolRequest, in ExecuteInput) (*mcp.CallToolResult, JSONOutput, error) {
+func (s *service) execute(ctx context.Context, call *mcp.CallToolRequest, in ExecuteInput) (*mcp.CallToolResult, JSONOutput, error) {
+	principal, denied := s.authorize(call, true)
+	if denied != nil {
+		return denied, JSONOutput{}, nil
+	}
 	s.mu.Lock()
 	p, ok := s.pending[in.ConfirmationToken]
-	delete(s.pending, in.ConfirmationToken)
+	valid := ok && p.principal == principal && time.Now().Before(p.expires)
+	if valid || (ok && !time.Now().Before(p.expires)) {
+		delete(s.pending, in.ConfirmationToken)
+	}
 	s.mu.Unlock()
-	if !ok || !time.Now().Before(p.expires) {
+	if !valid {
 		return nil, JSONOutput{}, errors.New("confirmation token is invalid, expired or already consumed")
 	}
 	data, err := s.backend.Execute(ctx, p.request, true)
