@@ -50,11 +50,11 @@ func runStdio(ctx context.Context, runner *asc.Runner) {
 
 func runHTTP(ctx context.Context, runner *asc.Runner) {
 	s, err := remote.New(ctx, remote.Config{
-		PublicURL: os.Getenv("MCP_PUBLIC_URL"),
-		Issuer: os.Getenv("MCP_AUTH_ISSUER"),
-		JWKSURL: os.Getenv("MCP_AUTH_JWKS_URL"),
-		Subject: os.Getenv("MCP_AUTH_SUBJECT"),
-		ClientID: os.Getenv("MCP_AUTH_CLIENT_ID"),
+		PublicURL:  os.Getenv("MCP_PUBLIC_URL"),
+		Issuer:     os.Getenv("MCP_AUTH_ISSUER"),
+		JWKSURL:    os.Getenv("MCP_AUTH_JWKS_URL"),
+		Subject:    os.Getenv("MCP_AUTH_SUBJECT"),
+		ClientID:   os.Getenv("MCP_AUTH_CLIENT_ID"),
 		ListenAddr: os.Getenv("MCP_LISTEN_ADDR"),
 	}, runner)
 	if err != nil {

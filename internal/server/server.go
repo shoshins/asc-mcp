@@ -30,18 +30,18 @@ type Backend interface {
 }
 
 type pendingWrite struct {
-	request asc.Request
-	expires time.Time
+	request   asc.Request
+	expires   time.Time
 	principal string
 }
 
 type service struct {
 	metadataURL string
-	backend    Backend
-	operations map[string]asc.Operation
-	sorted     []string
-	mu         sync.Mutex
-	pending    map[string]pendingWrite
+	backend     Backend
+	operations  map[string]asc.Operation
+	sorted      []string
+	mu          sync.Mutex
+	pending     map[string]pendingWrite
 }
 
 // New constructs a trusted local stdio server.
@@ -64,9 +64,9 @@ func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.S
 	}
 	s := &service{
 		metadataURL: metadataURL,
-		backend:    backend,
-		operations: make(map[string]asc.Operation, len(ops)),
-		pending:    make(map[string]pendingWrite),
+		backend:     backend,
+		operations:  make(map[string]asc.Operation, len(ops)),
+		pending:     make(map[string]pendingWrite),
 	}
 	for _, op := range ops {
 		if _, exists := s.operations[op.ID()]; exists {
@@ -90,7 +90,7 @@ func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.S
 
 // OAuth scopes are enforced in addition to Apple API key permissions.
 const (
-	ReadScope = "asc:read"
+	ReadScope  = "asc:read"
 	WriteScope = "asc:write"
 )
 
@@ -139,7 +139,7 @@ func (s *service) authorize(req *mcp.CallToolRequest, write bool) (string, *mcp.
 	return "", &mcp.CallToolResult{
 		IsError: true,
 		Content: []mcp.Content{&mcp.TextContent{Text: description}},
-		Meta: mcp.Meta{"mcp/www_authenticate": []string{challenge}},
+		Meta:    mcp.Meta{"mcp/www_authenticate": []string{challenge}},
 	}
 }
 

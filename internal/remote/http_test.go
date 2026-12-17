@@ -35,8 +35,8 @@ func (f *fixtureBackend) Execute(_ context.Context, req asc.Request, confirmed b
 }
 
 type authTransport struct {
-	base http.RoundTripper
-	host string
+	base  http.RoundTripper
+	host  string
 	token string
 }
 
@@ -65,7 +65,7 @@ func TestHTTPResourceAuthentication(t *testing.T) {
 	noScope := signToken(t, key, makeClaims(config, "client-a", ""), "at+jwt")
 	for _, item := range []struct {
 		name, host, path, bearer, origin string
-		want int
+		want                             int
 	}{
 		{"metadata", public.Host, metadataPath, "", "", http.StatusOK},
 		{"root metadata", public.Host, rootMetadataPath, "", "", http.StatusOK},
@@ -74,9 +74,9 @@ func TestHTTPResourceAuthentication(t *testing.T) {
 		{"missing read scope", public.Host, resourcePath, noScope, "", http.StatusForbidden},
 		{"host spoofing", "evil.example.test", resourcePath, token, "", http.StatusForbidden},
 		{"origin spoofing", public.Host, resourcePath, token, "https://evil.example.test", http.StatusForbidden},
-		{"token query", public.Host, resourcePath+"?access_token=fixture", "", "", http.StatusBadRequest},
+		{"token query", public.Host, resourcePath + "?access_token=fixture", "", "", http.StatusBadRequest},
 		{"unknown path", public.Host, "/unknown", "", "", http.StatusNotFound},
-	}{
+	} {
 		t.Run(item.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "https://"+item.host+item.path, nil)
 			if item.bearer != "" {
@@ -95,7 +95,7 @@ func TestHTTPResourceAuthentication(t *testing.T) {
 			}
 			if rec.Code == http.StatusOK {
 				var metadata struct {
-					Resource string `json:"resource"`
+					Resource             string   `json:"resource"`
 					AuthorizationServers []string `json:"authorization_servers"`
 				}
 				if err := json.Unmarshal(rec.Body.Bytes(), &metadata); err != nil || metadata.Resource != config.PublicURL ||
@@ -131,68 +131,68 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 		token := signToken(t, key, makeClaims(config, clientID, scopes), "at+jwt")
 		client := mcp.NewClient(&mcp.Implementation{Name: "integration", Version: "1.0.0"}, nil)
 		s, err := client.Connect(ctx, &mcp.StreamableClientTransport{
-			Endpoint: ts.URL+resourcePath,
-			HTTPClient: &http.Client{Transport: authTransport{base:ts.Client().Transport,host:public.Host,token:token}},
+			Endpoint:             ts.URL + resourcePath,
+			HTTPClient:           &http.Client{Transport: authTransport{base: ts.Client().Transport, host: public.Host, token: token}},
 			DisableStandaloneSSE: true,
-			MaxRetries: -1,
+			MaxRetries:           -1,
 		}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func(){ _ = s.Close() })
+		t.Cleanup(func() { _ = s.Close() })
 		return s
 	}
 	readOnly := connect("client-a", server.ReadScope)
 	writer := connect("client-a", server.ReadScope+" "+server.WriteScope)
 	other := connect("client-b", server.ReadScope+" "+server.WriteScope)
-	list, err := readOnly.ListTools(ctx,nil)
+	list, err := readOnly.ListTools(ctx, nil)
 	if err != nil || len(list.Tools) != 5 {
-		t.Fatalf("tool discovery failed: %v",err)
+		t.Fatalf("tool discovery failed: %v", err)
 	}
 	for _, tool := range list.Tools {
 		if _, ok := tool.Meta["securitySchemes"]; !ok {
-			t.Fatalf("missing OAuth metadata for %s",tool.Name)
+			t.Fatalf("missing OAuth metadata for %s", tool.Name)
 		}
 	}
 	call := func(client *mcp.ClientSession, name string, args map[string]any, wantError bool) *mcp.CallToolResult {
 		t.Helper()
-		got, err := client.CallTool(ctx,&mcp.CallToolParams{Name:name,Arguments:args})
+		got, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil || got.IsError != wantError {
-			t.Fatalf("%s: %v, %+v",name,err,got)
+			t.Fatalf("%s: %v, %+v", name, err, got)
 		}
 		return got
 	}
-	call(readOnly,"read_operation",map[string]any{"operation_id":"GET /v1/apps"},false)
+	call(readOnly, "read_operation", map[string]any{"operation_id": "GET /v1/apps"}, false)
 	<-backend.calls
 	body := `{"data":{"type":"apps","id":"123"}}`
-	args := map[string]any{"operation_id":"PATCH /v1/apps/{id}","ids":[]string{"123"},"body":body}
-	denied := call(readOnly,"prepare_write",args,true)
+	args := map[string]any{"operation_id": "PATCH /v1/apps/{id}", "ids": []string{"123"}, "body": body}
+	denied := call(readOnly, "prepare_write", args, true)
 	if _, ok := denied.Meta["mcp/www_authenticate"]; !ok {
 		t.Fatal("missing scope challenge")
 	}
-	preview := call(writer,"prepare_write",args,false)
+	preview := call(writer, "prepare_write", args, false)
 	b, err := json.Marshal(preview.StructuredContent)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var parsed server.Preview
-	if err := json.Unmarshal(b,&parsed); err != nil || parsed.ConfirmationToken == "" {
+	if err := json.Unmarshal(b, &parsed); err != nil || parsed.ConfirmationToken == "" {
 		t.Fatal("missing confirmation token")
 	}
-	execute := map[string]any{"confirmation_token":parsed.ConfirmationToken}
-	call(readOnly,"execute_write",execute,true)
-	call(other,"execute_write",execute,true)
+	execute := map[string]any{"confirmation_token": parsed.ConfirmationToken}
+	call(readOnly, "execute_write", execute, true)
+	call(other, "execute_write", execute, true)
 	if len(backend.calls) != 0 {
 		t.Fatal("unauthorized or unconfirmed write executed")
 	}
 	// Reauthorization of the same principal can execute the exact preview.
-	refreshed := connect("client-a",server.ReadScope+" "+server.WriteScope)
-	call(refreshed,"execute_write",execute,false)
+	refreshed := connect("client-a", server.ReadScope+" "+server.WriteScope)
+	call(refreshed, "execute_write", execute, false)
 	written := <-backend.calls
 	if written.Body != body || written.IDs[0] != "123" {
-		t.Fatalf("prepared request changed: %+v",written)
+		t.Fatalf("prepared request changed: %+v", written)
 	}
-	call(writer,"execute_write",execute,true)
+	call(writer, "execute_write", execute, true)
 	if len(backend.calls) != 0 {
 		t.Fatal("replayed write executed")
 	}
@@ -200,12 +200,12 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 
 func TestInvalidConfiguration(t *testing.T) {
 	for _, change := range []func(*Config){
-		func(c *Config){ c.PublicURL = "http://mcp.example.test/mcp" },
-		func(c *Config){ c.PublicURL = "https://mcp.example.test/wrong" },
-		func(c *Config){ c.Issuer = "http://auth.example.test" },
-		func(c *Config){ c.JWKSURL = "https://user:password@auth.example.test/jwks" },
-		func(c *Config){ c.Subject = "" },
-		func(c *Config){ c.ListenAddr = ":8080" },
+		func(c *Config) { c.PublicURL = "http://mcp.example.test/mcp" },
+		func(c *Config) { c.PublicURL = "https://mcp.example.test/wrong" },
+		func(c *Config) { c.Issuer = "http://auth.example.test" },
+		func(c *Config) { c.JWKSURL = "https://fixture-user@auth.example.test/jwks" },
+		func(c *Config) { c.Subject = "" },
+		func(c *Config) { c.ListenAddr = ":8080" },
 	} {
 		config := testConfig()
 		change(&config)

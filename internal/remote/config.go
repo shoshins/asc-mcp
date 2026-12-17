@@ -10,19 +10,19 @@ import (
 )
 
 const (
-	resourcePath = "/mcp"
-	metadataPath = "/.well-known/oauth-protected-resource/mcp"
+	resourcePath     = "/mcp"
+	metadataPath     = "/.well-known/oauth-protected-resource/mcp"
 	rootMetadataPath = "/.well-known/oauth-protected-resource"
 )
 
 // Config contains only operator-controlled OAuth resource settings.
 // Apple API credentials are configured independently.
 type Config struct {
-	PublicURL string
-	Issuer string
-	JWKSURL string
-	Subject string
-	ClientID string
+	PublicURL  string
+	Issuer     string
+	JWKSURL    string
+	Subject    string
+	ClientID   string
 	ListenAddr string
 }
 

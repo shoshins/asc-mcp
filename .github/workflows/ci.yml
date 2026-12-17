@@ -20,17 +20,15 @@ jobs:
       - name: Resolve dependencies
         run: |
           go mod tidy
-          cat go.mod go.sum
+          git diff --exit-code -- go.mod go.sum
           go mod verify
-      - name: Format preview
+      - name: Format
         run: |
-          for f in $(git ls-files '*.go'); do
-            if [ -n "$(gofmt -l "$f")" ]; then
-              echo "BEGIN_FORMATTED_FILE $f"
-              gofmt "$f"
-              echo "END_FORMATTED_FILE $f"
-            fi
-          done
+          unformatted="$(gofmt -l $(git ls-files '*.go'))"
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
       - name: Vet
         run: go vet ./...
       - name: Build

@@ -18,18 +18,18 @@ import (
 )
 
 const (
-	maxTokenBytes = 16 << 10
+	maxTokenBytes    = 16 << 10
 	maxTokenLifetime = 24 * time.Hour
 )
 
 type accessClaims struct {
 	jwt.RegisteredClaims
 	ClientID string `json:"client_id"`
-	Scope string `json:"scope"`
+	Scope    string `json:"scope"`
 }
 
 type tokenVerifier struct {
-	config Config
+	config        Config
 	keyForContext func(context.Context) jwt.Keyfunc
 }
 
@@ -48,12 +48,12 @@ func newTokenVerifier(ctx context.Context, config Config) (*tokenVerifier, error
 func newTokenVerifierWithClient(ctx context.Context, config Config, client *http.Client) (*tokenVerifier, error) {
 	failFirst := false
 	k, err := keyfunc.NewDefaultOverrideCtx(ctx, []string{config.JWKSURL}, keyfunc.Override{
-		Client: client,
-		HTTPTimeout: 5 * time.Second,
+		Client:                    client,
+		HTTPTimeout:               5 * time.Second,
 		NoErrorReturnFirstHTTPReq: &failFirst,
-		RefreshInterval: 5 * time.Minute,
-		RefreshUnknownKID: rate.NewLimiter(rate.Every(30*time.Second), 1),
-		RateLimitWaitMax: 100 * time.Millisecond,
+		RefreshInterval:           5 * time.Minute,
+		RefreshUnknownKID:         rate.NewLimiter(rate.Every(30*time.Second), 1),
+		RateLimitWaitMax:          100 * time.Millisecond,
 		RefreshErrorHandlerFunc: func(string) func(context.Context, error) {
 			return func(context.Context, error) {
 				// Never emit provider response bodies or untrusted key IDs.
@@ -64,8 +64,8 @@ func newTokenVerifierWithClient(ctx context.Context, config Config, client *http
 		return nil, errors.New("could not initialize trusted JWKS")
 	}
 	signingKeys, err := keyfunc.New(keyfunc.Options{
-		Ctx: ctx,
-		Storage: k.Storage(),
+		Ctx:          ctx,
+		Storage:      k.Storage(),
 		UseWhitelist: []jwkset.USE{jwkset.UseSig, ""},
 	})
 	if err != nil {
@@ -123,8 +123,8 @@ func (v *tokenVerifier) verify(ctx context.Context, raw string, _ *http.Request)
 	// pending confirmations for that principal; another OAuth client cannot use them.
 	identity := sha256.Sum256([]byte(claims.Issuer + "\x00" + claims.Subject + "\x00" + claims.ClientID))
 	return &auth.TokenInfo{
-		UserID: hex.EncodeToString(identity[:]),
-		Scopes: strings.Fields(claims.Scope),
+		UserID:     hex.EncodeToString(identity[:]),
+		Scopes:     strings.Fields(claims.Scope),
 		Expiration: claims.ExpiresAt.Time,
 	}, nil
 }

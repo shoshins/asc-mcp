@@ -19,9 +19,9 @@ import (
 func testConfig() Config {
 	return Config{
 		PublicURL: "https://mcp.example.test/mcp",
-		Issuer: "https://auth.example.test/",
-		JWKSURL: "https://auth.example.test/jwks",
-		Subject: "operator",
+		Issuer:    "https://auth.example.test/",
+		JWKSURL:   "https://auth.example.test/jwks",
+		Subject:   "operator",
 	}
 }
 
@@ -29,15 +29,15 @@ func makeClaims(c Config, clientID, scope string) accessClaims {
 	now := time.Now().Truncate(time.Second)
 	return accessClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer: c.Issuer,
-			Audience: jwt.ClaimStrings{c.PublicURL},
-			Subject: c.Subject,
-			IssuedAt: jwt.NewNumericDate(now),
+			Issuer:    c.Issuer,
+			Audience:  jwt.ClaimStrings{c.PublicURL},
+			Subject:   c.Subject,
+			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-			ID: "fixture-token",
+			ID:        time.Now().Format(time.RFC3339Nano),
 		},
 		ClientID: clientID,
-		Scope: scope,
+		Scope:    scope,
 	}
 }
 
@@ -83,7 +83,7 @@ func TestTokenVerification(t *testing.T) {
 		t.Fatal("OAuth clients must have distinct principals")
 	}
 	for _, item := range []struct {
-		name string
+		name   string
 		mutate func(*accessClaims)
 	}{
 		{"issuer", func(c *accessClaims) { c.Issuer = "https://wrong.example.test/" }},
@@ -95,10 +95,10 @@ func TestTokenVerification(t *testing.T) {
 		{"missing issued at", func(c *accessClaims) { c.IssuedAt = nil }},
 		{"future issued at", func(c *accessClaims) { c.IssuedAt = jwt.NewNumericDate(time.Now().Add(time.Minute)) }},
 		{"not before", func(c *accessClaims) { c.NotBefore = jwt.NewNumericDate(time.Now().Add(time.Minute)) }},
-		{"long lifetime", func(c *accessClaims) { c.ExpiresAt = jwt.NewNumericDate(time.Now().Add(25*time.Hour)) }},
+		{"long lifetime", func(c *accessClaims) { c.ExpiresAt = jwt.NewNumericDate(time.Now().Add(25 * time.Hour)) }},
 		{"missing client", func(c *accessClaims) { c.ClientID = "" }},
 		{"missing jti", func(c *accessClaims) { c.ID = "" }},
-	}{
+	} {
 		t.Run(item.name, func(t *testing.T) {
 			claims := good
 			item.mutate(&claims)

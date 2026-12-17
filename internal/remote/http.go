@@ -30,13 +30,13 @@ func New(ctx context.Context, config Config, backend server.Backend) (*http.Serv
 		return nil, err
 	}
 	return &http.Server{
-		Addr: config.ListenAddr,
-		Handler: handler,
+		Addr:              config.ListenAddr,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 15 * time.Second,
-		WriteTimeout: 60 * time.Second,
-		IdleTimeout: 30 * time.Second,
-		MaxHeaderBytes: 32 << 10,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    32 << 10,
 	}, nil
 }
 
@@ -52,9 +52,9 @@ func newHandler(ctx context.Context, config Config, public *url.URL, backend ser
 	// Each POST gets an independent MCP session and newly verified bearer token.
 	// There is no session ID to hijack and no persistent SSE subscription.
 	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
-		Stateless: true,
-		JSONResponse: true,
-		MaxRequestBodyBytes: 1 << 20,
+		Stateless:                    true,
+		JSONResponse:                 true,
+		MaxRequestBodyBytes:          1 << 20,
 		PropagateRequestCancellation: true,
 		// The exact configured public Host check below replaces the SDK's
 		// loopback-only check behind a private, trusted HTTPS reverse proxy.
@@ -62,15 +62,15 @@ func newHandler(ctx context.Context, config Config, public *url.URL, backend ser
 	})
 	protected := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: metadataURL,
-		Scopes: []string{server.ReadScope},
+		Scopes:              []string{server.ReadScope},
 	})(transport)
 
 	metadata := auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
-		Resource: config.PublicURL,
-		AuthorizationServers: []string{config.Issuer},
-		ScopesSupported: []string{server.ReadScope, server.WriteScope},
+		Resource:               config.PublicURL,
+		AuthorizationServers:   []string{config.Issuer},
+		ScopesSupported:        []string{server.ReadScope, server.WriteScope},
 		BearerMethodsSupported: []string{"header"},
-		ResourceName: "App Store Connect",
+		ResourceName:           "App Store Connect",
 	})
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

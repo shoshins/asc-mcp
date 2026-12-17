@@ -1,6 +1,6 @@
 # Architecture
 
-Status: stdio development preview. The pinned CLI and official Go MCP SDK are integrated and verified against the released offline schema; authenticated remote transport remains planned.
+Status: development preview. The pinned CLI, stdio and authenticated Streamable HTTP transport are implemented and tested with offline fixtures. Actual OAuth-provider/client interoperability and private deployment remain unverified.
 
 ## Decision
 
@@ -37,7 +37,7 @@ Pin an upstream release with reviewed checksum and license; use the published CL
 
 ## Current implementation
 
-The stdio server exposes five tools for searchable discovery, exact schema inspection, one-page JSON reads, write previews and one-time write execution. The catalog is loaded from the pinned CLI at startup instead of maintaining a second endpoint index. Each search entry reports whether the JSON passthrough can handle it. A single-use token stores the exact prepared request for five minutes; the client must obtain user approval before using it. The token itself is not an authorization credential or proof of human approval. The server is single-operator and must not be used as an unauthenticated remote service.
+The stdio server exposes five tools for searchable discovery, exact schema inspection, one-page JSON reads, write previews and one-time write execution. The catalog is loaded from the pinned CLI at startup instead of maintaining a second endpoint index. Each search entry reports whether the JSON passthrough can handle it. A single-use token stores the exact prepared request for five minutes; the client must obtain user approval before using it. The token itself is not an authorization credential or proof of human approval. The server is single-operator and must not be used as an unauthenticated remote service. The optional HTTP listener uses independent stateless MCP requests, verified RFC 9068 access tokens, a configured issuer/resource/subject, trusted JWKS, per-tool scopes and client-bound confirmation tokens. See [remote authentication](remote-authentication.md).
 
 The reviewed release contains 1,342 indexed operations, of which eight require specialized non-JSON adapters. Catalog and schema compatibility are verified without making Apple API requests. Actual availability and results depend on Apple API access and permissions.
 

@@ -2,7 +2,7 @@
 
 A Model Context Protocol server for App Store Connect, backed by the [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI).
 
-**Status:** Development preview. Stdio transport and schema-backed JSON API tools are implemented; authenticated remote transport, non-JSON operation adapters and release packaging are pending.
+**Status:** Development preview. Stdio and OAuth-protected Streamable HTTP transports are implemented and tested with fixtures. Real-provider/client integration, non-JSON operation adapters and release packaging are pending.
 
 ## Scope
 
@@ -41,9 +41,38 @@ Configure your local MCP client to launch the binary over stdio with these opera
 
 The JSON API passthrough supports GET, POST, PATCH and DELETE; it does not cover upstream's non-JSON endpoints, upload workflows or CLI-only operations. Discoverability in the catalog does not guarantee availability for the configured key or JSON transport. The preview is not an Apple dry run: the CLI validates the detailed schema when executing. After an ambiguous failure, inspect the current state before preparing another write.
 
+## Remote development preview
+
+HTTP mode is opt-in and requires an external OAuth authorization server. It does not issue tokens or implement login itself. Configure the authorization server to support the OAuth authorization-code flow with S256 PKCE, resource indicators, and a client registration mode supported by your MCP client. Its access tokens must use the RFC 9068 JWT access-token profile, RS256 signing, the exact MCP resource URL as an audience, and the required scopes.
+
+In addition to the ASC variables above, configure:
+
+```sh
+export MCP_TRANSPORT=http
+export MCP_PUBLIC_URL=https://mcp.example.com/mcp
+export MCP_AUTH_ISSUER=https://auth.example.com/
+export MCP_AUTH_JWKS_URL=https://auth.example.com/.well-known/jwks.json
+export MCP_AUTH_SUBJECT=YOUR_OPERATOR_SUBJECT
+export MCP_LISTEN_ADDR=127.0.0.1:8080
+# Optional: restrict access to one registered OAuth client.
+export MCP_AUTH_CLIENT_ID=YOUR_OAUTH_CLIENT_ID
+./asc-cli-mcp
+```
+
+Use the issuer and JWKS URI from your provider's discovery document. Configure these resource-specific scopes in the authorization server:
+
+| Scope | Capability |
+| --- | --- |
+| `asc:read` | Initialize the MCP connection, discover operations and read JSON API responses. |
+| `asc:write` | In addition to `asc:read`, prepare and execute confirmed mutations. |
+
+Serve the configured public URL over HTTPS through a trusted reverse proxy or tunnel; keep the underlying HTTP listener private and preserve the original Host header. The server advertises protected resource metadata at `/.well-known/oauth-protected-resource/mcp` and the root well-known path. It rejects requests with an unexpected Host or Origin and does not accept tokens in query parameters. The MCP endpoint is stateless; confirmation state stays in memory, so restart or routing to another instance invalidates pending writes. Deploy one instance for this preview.
+
+See [remote authentication](docs/remote-authentication.md) for the trust model, configuration contract and verification limitations.
+
 ## Security
 
-Credentials remain on the server. Clients cannot supply executable paths, shell commands, arbitrary environment variables, or credential file paths. The stdio server assumes a trusted local operator; the MCP client must enforce explicit human approval before executing a write. Tokens bind requests and prevent replay, but are not proof of human approval. Remote transport is not enabled until its authentication and authorization boundary is implemented. Tests use fixtures rather than live Apple credentials.
+Credentials remain on the server. Clients cannot supply executable paths, shell commands, arbitrary environment variables, or credential file paths. The stdio server assumes a trusted local operator; the MCP client must enforce explicit human approval before executing a write. Tokens bind requests and prevent replay, but are not proof of human approval. The optional remote transport requires a verified OAuth access token on each request, one explicitly allowed operator subject and the applicable operation scopes. The confirmation token is bound to the verified subject and OAuth client. It still does not prove human approval. Tests use fixtures rather than live Apple credentials.
 
 See [architecture](docs/architecture.md) for the proposed design and verification requirements.
 
