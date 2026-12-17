@@ -90,7 +90,7 @@ func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.S
 	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Meta: s.securityMeta(true), Annotations: write, Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if execution fails. Inspect the structured outcome and reconciliation reads; never retry automatically."}, s.execute)
 	if s.workflows != nil {
 		mcp.AddTool(server, &mcp.Tool{Name: "artifact_namespace", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Return the caller-specific operator staging namespace, if enabled. Never returns a filesystem path."}, s.artifactNamespace)
-		mcp.AddTool(server, &mcp.Tool{Name: "prepare_workflow", Meta: s.securityMeta(true), Annotations: readOnly, Description: "Preview a typed media upload or review submission without calling Apple. Verify the target, artifact digest and effects; obtain explicit human approval before executing."}, s.prepareWorkflow)
+		mcp.AddTool(server, &mcp.Tool{Name: "prepare_workflow", Meta: s.securityMeta(true), Annotations: readOnly, Description: "Preview a typed media upload, release staging or review submission without calling Apple. Verify the target, artifact digest and effects; obtain explicit human approval before executing."}, s.prepareWorkflow)
 		mcp.AddTool(server, &mcp.Tool{Name: "execute_workflow", Meta: s.securityMeta(true), Annotations: write, Description: "Execute an explicitly approved workflow once. If the outcome is uncertain, use the reconciliation reads; never retry automatically."}, s.executeWorkflow)
 	}
 	return server, nil

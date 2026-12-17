@@ -8,9 +8,10 @@ These workflows delegate to the reviewed ASC CLI 7.19.2. They require the config
 | video_preview | App Store version localization ID and device type | `video-previews upload --no-wait` |
 | iap_review_screenshot | In-app purchase ID | `iap review-screenshots create` |
 | subscription_review_screenshot | Subscription ID | `subscriptions review-screenshots create` |
+| stage_release | Numeric app ID, target version string, existing build ID, source version UUID and platform | `release stage --copy-metadata-from ... --confirm` |
 | submit_review | App, version and existing build IDs and platform | `review submit --confirm` |
 
-Media uploads append or create one asset; they do not accept replacement, deletion, fan-out, resume or arbitrary file arguments. App Store review submission attaches the selected existing build if necessary and submits the version; it does not expose automatic cancellation or replacement in review. Only numeric/UUID resource IDs are accepted in these workflows. The upstream CLI/Apple validate the detailed device, media and version requirements.
+Media uploads append or create one asset; they do not accept replacement, deletion, fan-out, resume or arbitrary file arguments. App Store review submission attaches the selected existing build if necessary and submits the version; it does not expose automatic cancellation or replacement in review. Release staging ensures or creates the specified version, copies localization text from the exact source version into existing target locales (potentially overwriting existing text), attaches the existing build and runs readiness checks. It stops before review submission. Its checkpoint exists only inside the private invocation workspace and is not available for resume; a failure may leave earlier mutations applied. Inspect the returned app-version and build reads before preparing another write. Only numeric/UUID resource IDs are accepted in these workflows. The upstream CLI/Apple validate the detailed device, media and version requirements.
 
 ## Operator staging
 
@@ -28,4 +29,4 @@ A successful CLI response is not proof of completed Apple processing. An unknown
 
 ## Remaining scope
 
-Prebuilt IPA/PKG upload uses the upstream `publish testflight --upload-only` workflow; full App Store publishing and release preparation use `publish appstore` and `release stage`. These, asset-library formats, destructive media replacement and local Xcode/xtool build/signing require separate artifact, toolchain and confirmation policies. They are not exposed by the typed tools in this increment.
+Prebuilt IPA/PKG upload should use the pinned upstream `builds upload` without `--wait`, rather than `publish testflight --upload-only`, which also waits for Apple to expose a build ID. Never use `builds upload --dry-run` for a preview: in 7.19.2 that flag reserves a real remote upload. Large build artifacts, configurable transfer deadlines, private disk budgets and reliable upload reconciliation remain pending. Full App Store publishing, release staging from a metadata directory, durable checkpoint recovery, asset-library formats, destructive media replacement and local Xcode/xtool build/signing require separate artifact, toolchain and confirmation policies. They are not exposed by the typed tools in this increment.

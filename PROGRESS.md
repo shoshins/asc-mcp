@@ -13,14 +13,14 @@
 - Bounded JWKS refresh with sanitized failure/recovery logs, whole-snapshot replacement, a 15-minute maximum age, and signing-key operation restrictions.
 - Local container build recipe with pinned build image digest and checksum-verified upstream CLI, non-root scratch runtime, read-only filesystem guidance and an offline stdio smoke test in CI.
 - File-backed sales and finance report adapters with fixed output paths, subprocess file-size limits, bounded gzip decoding, JSON-wrapped TSV and isolated cleanup.
-- Typed media uploads and review submission with a principal-bound operator staging namespace, content-addressed artifacts, expiration, private invocation snapshots, shared one-time confirmation and reconciliation guidance.
+- Typed media uploads, release staging by copying existing version localization text, and review submission with a principal-bound operator staging namespace, content-addressed artifacts, expiration, private invocation snapshots, shared one-time confirmation and reconciliation guidance.
 - Generic confirmed writes expose structured CLI success, proven pre-dispatch failure or unknown remote outcome, with catalog-backed reconciliation hints and no token reuse. Offline protocol and process fixtures exercise failures before and after dispatch.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
 
 1. Configure a compatible real OAuth provider/client and validate its end-to-end authorization flow over a private HTTPS tunnel before any production use.
-2. IPA/PKG build upload, release staging, explicit media replacement workflows, other CLI-only capabilities and large artifact transfers.
+2. IPA/PKG build upload, metadata-directory release staging and durable checkpoint recovery, explicit media replacement workflows, other CLI-only capabilities and large artifact transfers.
 3. Further Apple-specific error classification, durable reconciliation, explicit response pagination and operation coverage review against the pinned release.
 4. Verify the hardened container on supported architectures; verify reproducible releases and complete dependency/license/secret scanning and SBOM; client integration documentation.
 5. Authorized staging verification and release review. Never use production mutations as automated tests.

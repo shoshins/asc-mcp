@@ -42,6 +42,7 @@ func TestWorkflowCommands(t *testing.T) {
 		{WorkflowRequest{Kind: "video_preview", TargetID: workflowFixtureID, ArtifactID: videoID, DeviceType: "IPHONE_65"}, "video-previews upload --version-localization " + workflowFixtureID + " --path fixture --device-type IPHONE_65 --no-wait --output json"},
 		{WorkflowRequest{Kind: "iap_review_screenshot", TargetID: "123", ArtifactID: imageID}, "iap review-screenshots create --iap-id 123 --file fixture --output json"},
 		{WorkflowRequest{Kind: "subscription_review_screenshot", TargetID: "123", ArtifactID: imageID}, "subscriptions review-screenshots create --subscription-id 123 --file fixture --output json"},
+		{WorkflowRequest{Kind: "stage_release", TargetID: "123", Version: "2.4.0", BuildID: workflowFixtureID, SourceVersionID: workflowFixtureID, Platform: "IOS"}, "release stage --app 123 --version 2.4.0 --build-id " + workflowFixtureID + " --copy-metadata-from " + workflowFixtureID + " --platform IOS --checkpoint-file stage-checkpoint.json --confirm --output json"},
 		{WorkflowRequest{Kind: "submit_review", TargetID: workflowFixtureID, AppID: "123", BuildID: workflowFixtureID, Platform: "IOS"}, "review submit --app 123 --version-id " + workflowFixtureID + " --build-id " + workflowFixtureID + " --platform IOS --confirm --output json"},
 	} {
 		args, p, err := workflowCommand(item.req, "fixture")
@@ -54,6 +55,10 @@ func TestWorkflowCommands(t *testing.T) {
 		{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: "../secret.png", DeviceType: "IPHONE_65"},
 		{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: imageID, DeviceType: "--replace"},
 		{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: videoID, DeviceType: "IPHONE_65"},
+		{Kind: "stage_release", TargetID: "123", Version: "--confirm", BuildID: workflowFixtureID, SourceVersionID: workflowFixtureID, Platform: "IOS"},
+		{Kind: "stage_release", TargetID: "123", Version: "2.4.0", BuildID: workflowFixtureID, SourceVersionID: "2.3.2", Platform: "IOS"},
+		{Kind: "stage_release", TargetID: "123", Version: "2.4.0", BuildID: workflowFixtureID, SourceVersionID: workflowFixtureID, Platform: "IOS", ArtifactID: imageID},
+		{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: imageID, DeviceType: "IPHONE_65", Version: "2.4.0"},
 		{Kind: "submit_review", TargetID: workflowFixtureID, AppID: "bundle.id", BuildID: workflowFixtureID, Platform: "IOS"},
 	} {
 		if _, _, err := workflowCommand(req, "fixture"); err == nil {
@@ -158,5 +163,25 @@ printf '{"filePath":"%s","state":"UPLOADED"}' "$6"`, func(c *Config) { c.Artifac
 	}
 	if _, err := os.Stat(original); err != nil {
 		t.Fatal("operator artifact was removed")
+	}
+}
+
+func TestStageReleasePrivateCheckpoint(t *testing.T) {
+	r := fakeRunner(t, `[ "$*" = "release stage --app 123 --version 2.4.0 --build-id `+workflowFixtureID+` --copy-metadata-from `+workflowFixtureID+` --platform IOS --checkpoint-file stage-checkpoint.json --confirm --output json" ] || exit 10
+[ ! -e stage-checkpoint.json ] && [ -z "$ASC_READ_ONLY" ] || exit 11
+printf '{}' > stage-checkpoint.json
+printf '{"checkpointFile":"%s/stage-checkpoint.json","status":"ok"}' "$HOME"`, nil)
+	ctx := context.Background()
+	req := WorkflowRequest{Kind: "stage_release", TargetID: "123", Version: "2.4.0", BuildID: workflowFixtureID, SourceVersionID: workflowFixtureID, Platform: "IOS"}
+	plan, err := r.PrepareWorkflow(ctx, "local", req)
+	if err != nil || len(plan.Reconcile) != 2 {
+		t.Fatalf("incorrect release plan: %+v, %v", plan, err)
+	}
+	if _, err := r.ExecuteWorkflow(ctx, "local", plan, false); !errors.Is(err, ErrUnconfirmed) {
+		t.Fatalf("unconfirmed stage accepted: %v", err)
+	}
+	got, err := r.ExecuteWorkflow(ctx, "local", plan, true)
+	if err != nil || string(got) != `{"checkpointFile":"[workspace]/stage-checkpoint.json","status":"ok"}` {
+		t.Fatalf("unexpected release stage result: %s, %v", got, err)
 	}
 }

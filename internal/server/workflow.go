@@ -75,6 +75,6 @@ func (s *service) executeWorkflow(ctx context.Context, call *mcp.CallToolRequest
 	}
 	out.Outcome = "cli_succeeded"
 	out.JSON = string(data)
-	out.Message = "The CLI reported success. Apple may still be processing the upload or review submission; inspect reconciliation reads for current state."
+	out.Message = "The CLI reported success. Apple may still be processing changes; inspect reconciliation reads for current state."
 	return nil, out, nil
 }

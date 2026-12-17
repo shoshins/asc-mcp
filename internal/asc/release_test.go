@@ -93,6 +93,8 @@ func TestPinnedCLISchema(t *testing.T) {
 		"GET /v1/subscriptions/{id}/appStoreReviewScreenshot",
 		"GET /v1/appStoreVersions/{id}",
 		"GET /v1/apps/{id}/reviewSubmissions",
+		"GET /v1/apps/{id}/appStoreVersions",
+		"GET /v1/builds/{id}",
 	} {
 		if !seen[id] {
 			t.Fatalf("missing reconciliation operation: %s", id)
@@ -108,6 +110,8 @@ func TestPinnedCLISchema(t *testing.T) {
 		{[]string{"iap", "review-screenshots", "create"}, "--file"},
 		{[]string{"subscriptions", "review-screenshots", "create"}, "--file"},
 		{[]string{"review", "submit"}, "--build-id"},
+		{[]string{"release", "stage"}, "--copy-metadata-from"},
+		{[]string{"release", "stage"}, "--checkpoint-file"},
 		{[]string{"analytics", "sales"}, "--output-format"},
 		{[]string{"finance", "reports"}, "--output-format"},
 		{[]string{"performance", "metrics", "list"}, "--app"},

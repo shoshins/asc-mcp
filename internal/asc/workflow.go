@@ -15,16 +15,19 @@ import (
 var (
 	exactIDPattern = regexp.MustCompile(`^([0-9]{1,20}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
 	devicePattern  = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+	versionPattern = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,10}){0,2}$`)
 )
 
 type WorkflowRequest struct {
-	Kind       string `json:"kind" jsonschema:"screenshot, video_preview, iap_review_screenshot, subscription_review_screenshot, or submit_review"`
-	TargetID   string `json:"target_id" jsonschema:"Exact version localization, IAP, subscription or App Store version ID"`
-	ArtifactID string `json:"artifact_id,omitempty" jsonschema:"Operator-staged SHA-256.ext artifact ID for media workflows"`
-	DeviceType string `json:"device_type,omitempty" jsonschema:"Apple device/display enum for screenshot or video_preview"`
-	AppID      string `json:"app_id,omitempty" jsonschema:"Numeric app ID for submit_review"`
-	BuildID    string `json:"build_id,omitempty" jsonschema:"Existing build ID for submit_review"`
-	Platform   string `json:"platform,omitempty" jsonschema:"IOS, MAC_OS, TV_OS or VISION_OS for submit_review"`
+	Kind            string `json:"kind" jsonschema:"screenshot, video_preview, iap_review_screenshot, subscription_review_screenshot, stage_release, or submit_review"`
+	TargetID        string `json:"target_id" jsonschema:"Exact version localization, IAP, subscription or App Store version ID; numeric app ID for stage_release"`
+	ArtifactID      string `json:"artifact_id,omitempty" jsonschema:"Operator-staged SHA-256.ext artifact ID for media workflows"`
+	DeviceType      string `json:"device_type,omitempty" jsonschema:"Apple device/display enum for screenshot or video_preview"`
+	AppID           string `json:"app_id,omitempty" jsonschema:"Numeric app ID for submit_review"`
+	BuildID         string `json:"build_id,omitempty" jsonschema:"Existing build ID for stage_release or submit_review"`
+	Platform        string `json:"platform,omitempty" jsonschema:"IOS, MAC_OS, TV_OS or VISION_OS for stage_release or submit_review"`
+	Version         string `json:"version,omitempty" jsonschema:"Target App Store version string for stage_release"`
+	SourceVersionID string `json:"source_version_id,omitempty" jsonschema:"Exact source App Store version UUID from which stage_release copies localization text"`
 }
 
 type WorkflowRead struct {
@@ -43,6 +46,38 @@ func workflowCommand(req WorkflowRequest, mediaPath string) ([]string, WorkflowP
 	plan := WorkflowPlan{Request: req}
 	invalid := errors.New("invalid or unsupported workflow parameters")
 	if !exactIDPattern.MatchString(req.TargetID) {
+		return nil, plan, invalid
+	}
+
+	// Release staging is deliberately separate from submission. This variant
+	// copies existing localization text, not arbitrary files or directories.
+	if req.Kind == "stage_release" {
+		if strings.Contains(req.TargetID, "-") || req.ArtifactID != "" || req.DeviceType != "" || req.AppID != "" ||
+			!exactIDPattern.MatchString(req.BuildID) || !versionPattern.MatchString(req.Version) ||
+			!exactIDPattern.MatchString(req.SourceVersionID) || !strings.Contains(req.SourceVersionID, "-") {
+			return nil, plan, invalid
+		}
+		switch req.Platform {
+		case "IOS", "MAC_OS", "TV_OS", "VISION_OS":
+		default:
+			return nil, plan, invalid
+		}
+		plan.Effects = []string{
+			"Verify the existing build belongs to the selected app and platform",
+			"Ensure or create the exact target version",
+			"Copy localization text from the specified source version into existing target locales, potentially overwriting their text",
+			"Attach the specified build and run readiness validation; earlier changes may remain if readiness fails",
+			"Stop before creating a review submission; no submission or release is authorized",
+		}
+		plan.Reconcile = []WorkflowRead{
+			{"GET /v1/apps/{id}/appStoreVersions", []string{req.TargetID}},
+			{"GET /v1/builds/{id}", []string{req.BuildID}},
+		}
+		return []string{"release", "stage", "--app", req.TargetID, "--version", req.Version,
+			"--build-id", req.BuildID, "--copy-metadata-from", req.SourceVersionID, "--platform", req.Platform,
+			"--checkpoint-file", "stage-checkpoint.json", "--confirm", "--output", "json"}, plan, nil
+	}
+	if req.Version != "" || req.SourceVersionID != "" {
 		return nil, plan, invalid
 	}
 	// No replacement, deletion, fan-out, implicit target or retry flags.
@@ -128,6 +163,21 @@ func (r *Runner) ExecuteWorkflow(ctx context.Context, principal string, plan Wor
 	if plan.Request.ArtifactID == "" {
 		if plan.Artifact != nil {
 			return nil, errArtifact
+		}
+		if plan.Request.Kind == "stage_release" {
+			// The stage command may echo the absolute checkpoint path.
+			// Use an isolated cwd and redact its path as for media uploads.
+			data, err := r.runPrepared(ctx, nil, nil, false, false, func(context.Context, string) ([]string, error) {
+				return args, nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			data = bytes.TrimSpace(data)
+			if len(data) == 0 || !json.Valid(data) {
+				return nil, ErrInvalidJSON
+			}
+			return data, nil
 		}
 		return r.run(ctx, args, nil, false)
 	}
