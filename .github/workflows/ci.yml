@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
@@ -50,14 +52,82 @@ jobs:
             --output "$RUNNER_TEMP/asc"
           chmod 500 "$RUNNER_TEMP/asc"
           ASC_TEST_CLI_PATH="$RUNNER_TEMP/asc" go test -v -run '^TestPinnedCLISchema$' ./internal/asc
-  container:
+  audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Scan Git history for secrets
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" --redact=100 --no-banner .
+      - name: Check commit attribution trailers
+        run: |
+          if git log --format=%B HEAD | grep -Ei '^Co-authored-by:.*(codex|chatgpt|openai|claude|anthropic|copilot)' >/dev/null; then
+            echo "Prohibited automated co-author trailer found in commit history" >&2
+            exit 1
+          fi
+      - name: Check Go vulnerabilities
+        run: |
+          GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$RUNNER_TEMP/govulncheck" ./...
+      - name: Verify reproducible wrapper executable
+        shell: bash
+        run: |
+          export CGO_ENABLED=0
+          mkdir "$RUNNER_TEMP/source-copy"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/source-copy"
+          go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-first" ./cmd/asc-cli-mcp
+          (
+            cd "$RUNNER_TEMP/source-copy"
+            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-second" ./cmd/asc-cli-mcp
+          )
+          cmp "$RUNNER_TEMP/wrapper-first" "$RUNNER_TEMP/wrapper-second"
+      - name: Verify linked Go module notices
+        run: CGO_ENABLED=0 bash scripts/collect-go-licenses.sh "$RUNNER_TEMP/go-module-licenses"
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Inspect build image
         run: docker buildx imagetools inspect golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
       - name: Build Linux development image
         run: docker build --platform linux/amd64 -t asc-cli-mcp:ci .
       - name: Offline container smoke test
         run: python3 scripts/container-smoke.py
+      - name: Install pinned container scanner
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz \
+            --output "$RUNNER_TEMP/trivy.tar.gz"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+      - name: Generate container SBOM
+        run: |
+          "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx \
+            --output "$RUNNER_TEMP/asc-cli-mcp-linux-amd64.cdx.json" asc-cli-mcp:ci
+      - name: Check container vulnerabilities
+        run: |
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln \
+            --severity HIGH,CRITICAL --exit-code 1 --no-progress asc-cli-mcp:ci
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: container-sbom-linux-amd64
+          path: ${{ runner.temp }}/asc-cli-mcp-linux-amd64.cdx.json
+          if-no-files-found: error
+          retention-days: 14

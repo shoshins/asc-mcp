@@ -16,6 +16,7 @@
 - Typed media and prebuilt IPA/PKG uploads, release staging by copying existing version localization text, and review submission with a principal-bound operator staging namespace, content-addressed artifacts, expiration, private invocation snapshots, shared one-time confirmation and reconciliation guidance.
 - Generic confirmed writes expose structured CLI success, proven pre-dispatch failure or unknown remote outcome, with catalog-backed reconciliation hints and no token reuse. Offline protocol and process fixtures exercise failures before and after dispatch.
 - Raw API output strips capability-bearing `uploadOperations` fields recursively for read and write results; regression tests cover nested data, escaped keys, duplicate parent keys and exact JSON numbers.
+- Container packaging collects root-level license and notice files from linked wrapper Go modules. CI includes Git history secret scanning, automated attribution-trailer checks, Go vulnerability analysis, a same-toolchain wrapper reproducibility check, a Linux/amd64 image vulnerability gate and a CycloneDX SBOM artifact. Release verification remains pending.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
@@ -23,7 +24,7 @@
 1. Configure a compatible real OAuth provider/client and validate its end-to-end authorization flow over a private HTTPS tunnel before any production use.
 2. Metadata-directory release staging and durable checkpoint recovery, explicit media replacement workflows, other CLI-only capabilities, large-transfer acceptance and durable background operation status.
 3. Further Apple-specific error classification, durable reconciliation, explicit response pagination and operation coverage review against the pinned release.
-4. Verify the hardened container on supported architectures; verify reproducible releases and complete dependency/license/secret scanning and SBOM; client integration documentation.
+4. Verify the hardened container on supported architectures; verify full release reproducibility, review third-party license obligations (including the upstream CLI's transitive dependencies), evaluate all audit gates and generate per-platform SBOMs; client integration documentation.
 5. Authorized staging verification and release review. Never use production mutations as automated tests.
 
 The server remains a private development preview. Deployment configuration and credentials do not belong in this repository.

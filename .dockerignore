@@ -8,3 +8,5 @@
 !internal/**
 !licenses/
 !licenses/**
+!scripts/
+!scripts/collect-go-licenses.sh

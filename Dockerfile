@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
@@ -7,8 +7,11 @@ COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY cmd/ cmd/
 COPY internal/ internal/
+COPY scripts/collect-go-licenses.sh scripts/collect-go-licenses.sh
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
     go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/asc-cli-mcp ./cmd/asc-cli-mcp
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
+    bash scripts/collect-go-licenses.sh /out/licenses/go-modules
 RUN set -eu; \
     case "$TARGETOS/$TARGETARCH" in \
       linux/amd64) digest=d0b6819e246b67f16fc1e4e15fe888711657c4d1536c0892b9258c50a69764c1 ;; \

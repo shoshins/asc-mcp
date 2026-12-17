@@ -7,11 +7,16 @@ docker build --platform linux/amd64 -t asc-cli-mcp:dev .
 ```
 
 Use `linux/arm64` on ARM hosts. The image contains the two statically linked
-executables, trust certificates, timezone data and upstream license notices,
+executables, trust certificates, timezone data, upstream license notices and
+root-level notices for the wrapper's linked Go modules,
 with no shell or package manager. The build image is pinned by its manifest digest, and the upstream CLI release is checksum-verified.
 The process runs as UID/GID 65532. This is an unpublished development image;
-a complete transitive license audit, SBOM and reproducible-release verification
-are still required before distribution.
+CI generates a Linux/amd64 CycloneDX SBOM, checks high/critical image vulnerabilities,
+scans Git history for secrets, runs Go vulnerability analysis and compares two wrapper
+builds from different source directories with the same toolchain. The audit gates do
+not establish that all third-party license obligations are satisfied or that all images
+and release artifacts are reproducible. Those reviews and multi-architecture verification
+remain required before distribution.
 
 Example local stdio configuration (credentials are operator-owned; do not
 include them in the image or repository):
