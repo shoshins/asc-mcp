@@ -72,18 +72,30 @@ jobs:
             --output "$RUNNER_TEMP/gitleaks.tar.gz"
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" --redact=100 --no-banner .
+          report=$(mktemp "$RUNNER_TEMP/gitleaks.XXXXXX.json")
+          trap 'rm -f "$report"' EXIT
+          status=0
+          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" --redact=100 --no-banner \
+            --report-format json --report-path "$report" . || status=$?
+          # Report only diagnostic coordinates, never match text or secret values.
+          if [[ $status != 0 && -s "$report" ]]; then
+            python3 -c 'import json,sys; print(json.dumps([{k: f.get(k) for k in ("RuleID", "File", "StartLine", "Commit", "Fingerprint")} for f in json.load(open(sys.argv[1]))], indent=2))' "$report"
+          fi
+          exit "$status"
       - name: Check commit attribution trailers
+        if: ${{ !cancelled() }}
         run: |
           if git log --format=%B HEAD | grep -Ei '^Co-authored-by:.*(codex|chatgpt|openai|claude|anthropic|copilot)' >/dev/null; then
             echo "Prohibited automated co-author trailer found in commit history" >&2
             exit 1
           fi
       - name: Check Go vulnerabilities
+        if: ${{ !cancelled() }}
         run: |
           GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
           "$RUNNER_TEMP/govulncheck" ./...
       - name: Verify reproducible wrapper executable
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           export CGO_ENABLED=0
@@ -96,6 +108,7 @@ jobs:
           )
           cmp "$RUNNER_TEMP/wrapper-first" "$RUNNER_TEMP/wrapper-second"
       - name: Verify linked Go module notices
+        if: ${{ !cancelled() }}
         run: CGO_ENABLED=0 bash scripts/collect-go-licenses.sh "$RUNNER_TEMP/go-module-licenses"
   container:
     runs-on: ubuntu-latest
