@@ -7,6 +7,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/shoshins/asc-cli-mcp/internal/asc"
 )
 
 const (
@@ -18,12 +21,13 @@ const (
 // Config contains only operator-controlled OAuth resource settings.
 // Apple API credentials are configured independently.
 type Config struct {
-	PublicURL  string
-	Issuer     string
-	JWKSURL    string
-	Subject    string
-	ClientID   string
-	ListenAddr string
+	PublicURL        string
+	Issuer           string
+	JWKSURL          string
+	Subject          string
+	ClientID         string
+	ListenAddr       string
+	ExecutionTimeout time.Duration
 }
 
 func httpsURL(value string) (*url.URL, error) {
@@ -49,6 +53,12 @@ func (c *Config) validate() (*url.URL, error) {
 	}
 	if !validIdentifier(c.Subject) || (c.ClientID != "" && !validIdentifier(c.ClientID)) {
 		return nil, errors.New("MCP_AUTH_SUBJECT and optional MCP_AUTH_CLIENT_ID must be valid identifiers")
+	}
+	if c.ExecutionTimeout == 0 {
+		c.ExecutionTimeout = asc.DefaultExecutionTimeout
+	}
+	if c.ExecutionTimeout < 0 || c.ExecutionTimeout > asc.MaxExecutionTimeout {
+		return nil, errors.New("invalid MCP execution timeout")
 	}
 	if c.ListenAddr == "" {
 		c.ListenAddr = "127.0.0.1:8080"

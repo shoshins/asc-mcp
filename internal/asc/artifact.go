@@ -1,6 +1,7 @@
 package asc
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,10 +21,11 @@ const (
 	artifactTTL   = 24 * time.Hour
 	maxImageBytes = 20 << 20
 	maxVideoBytes = 256 << 20
+	maxBuildBytes = 4 << 30
 )
 
 var (
-	artifactIDPattern = regexp.MustCompile(`^[0-9a-f]{64}\.(png|jpg|jpeg|mp4)$`)
+	artifactIDPattern = regexp.MustCompile(`^[0-9a-f]{64}\.(png|jpg|jpeg|mp4|ipa|pkg)$`)
 	principalPattern  = regexp.MustCompile(`^(local|[0-9a-f]{64})$`)
 	errArtifact       = errors.New("artifact is unavailable, expired or invalid")
 )
@@ -63,10 +65,14 @@ func openPrivateDirectory(parent int, name string) (int, error) {
 }
 
 func artifactLimit(id string) int64 {
-	if filepath.Ext(id) == ".mp4" {
+	switch filepath.Ext(id) {
+	case ".mp4":
 		return maxVideoBytes
+	case ".ipa", ".pkg":
+		return maxBuildBytes
+	default:
+		return maxImageBytes
 	}
-	return maxImageBytes
 }
 
 func artifactMediaType(id string, prefix []byte) (string, bool) {
@@ -78,6 +84,10 @@ func artifactMediaType(id string, prefix []byte) (string, bool) {
 		return kind, kind == "image/jpeg"
 	case ".mp4":
 		return kind, kind == "video/mp4"
+	case ".ipa":
+		return "application/zip", kind == "application/zip" && bytes.HasPrefix(prefix, []byte("PK\x03\x04"))
+	case ".pkg":
+		return "application/x-xar", bytes.HasPrefix(prefix, []byte("xar!"))
 	default:
 		return "", false
 	}

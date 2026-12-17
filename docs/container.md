@@ -27,6 +27,8 @@ docker run --rm -i \
   asc-cli-mcp:dev
 ```
 
+For large staged artifacts, the example's 64 MiB tmpfs is deliberately too small. Provision a private disk-backed scratch volume with a hard quota, readable and writable only by UID 65532, mount it separately from the read-only staging and credential volumes, and set `TMPDIR` to its mount path. Budget for two simultaneous snapshots (up to 4 GiB each) plus CLI working files. `ASC_MCP_EXECUTION_TIMEOUT` controls the invocation deadline (default 45s, maximum 30m); ensure the reverse proxy/client deadline is compatible, or use stdio for large uploads. Do not enable unverified large remote transfers.
+
 The mounted key must be a regular file owned and readable by UID 65532 in
 the container, with no group or other permission bits. Use a dedicated
 read-only secret mount; keep the original private key protected. No port is

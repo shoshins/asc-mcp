@@ -23,10 +23,10 @@ import (
 // Version is the reviewed upstream CLI release.
 const Version = "7.19.2"
 
-const (
-	defaultTimeout   = 45 * time.Second
-	defaultMaxOutput = 2 << 20
-)
+// DefaultExecutionTimeout and MaxExecutionTimeout bound operator-controlled calls.
+const DefaultExecutionTimeout = 45 * time.Second
+const MaxExecutionTimeout = 30 * time.Minute
+const defaultMaxOutput = 2 << 20
 
 var releaseDigests = map[string]string{
 	"linux/amd64":  "d0b6819e246b67f16fc1e4e15fe888711657c4d1536c0892b9258c50a69764c1",
@@ -97,7 +97,7 @@ func newRunner(config Config, digest string) (*Runner, error) {
 		return nil, errors.New("invalid team API key configuration")
 	}
 	if config.Timeout == 0 {
-		config.Timeout = defaultTimeout
+		config.Timeout = DefaultExecutionTimeout
 	}
 	if config.MaxOutputBytes == 0 {
 		config.MaxOutputBytes = defaultMaxOutput
@@ -105,7 +105,7 @@ func newRunner(config Config, digest string) (*Runner, error) {
 	if config.MaxConcurrent == 0 {
 		config.MaxConcurrent = 2
 	}
-	if config.Timeout < 0 || config.Timeout > 5*time.Minute ||
+	if config.Timeout < 0 || config.Timeout > MaxExecutionTimeout ||
 		config.MaxOutputBytes < 1 || config.MaxOutputBytes > 16<<20 ||
 		config.MaxConcurrent < 1 || config.MaxConcurrent > 8 {
 		return nil, errors.New("invalid execution limits")
@@ -214,6 +214,8 @@ func (r *Runner) runPrepared(ctx context.Context, args []string, body []byte, re
 		"ASC_BYPASS_KEYCHAIN=1",
 		"ASC_STRICT_AUTH=true",
 		"ASC_TELEMETRY_DISABLED=1",
+		"ASC_TIMEOUT=" + r.config.Timeout.String(),
+		"ASC_UPLOAD_TIMEOUT=" + r.config.Timeout.String(),
 		"DO_NOT_TRACK=1",
 	}
 	if readOnly {

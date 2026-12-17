@@ -34,7 +34,7 @@ func New(ctx context.Context, config Config, backend server.Backend) (*http.Serv
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		WriteTimeout:      config.ExecutionTimeout + 15*time.Second,
 		IdleTimeout:       30 * time.Second,
 		MaxHeaderBytes:    32 << 10,
 	}, nil

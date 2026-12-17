@@ -395,6 +395,8 @@ func TestInvalidConfiguration(t *testing.T) {
 		func(c *Config) { c.JWKSURL = "https://fixture-user@auth.example.test/jwks" },
 		func(c *Config) { c.Subject = "" },
 		func(c *Config) { c.ListenAddr = ":8080" },
+		func(c *Config) { c.ExecutionTimeout = -time.Second },
+		func(c *Config) { c.ExecutionTimeout = asc.MaxExecutionTimeout + time.Second },
 	} {
 		config := testConfig()
 		change(&config)

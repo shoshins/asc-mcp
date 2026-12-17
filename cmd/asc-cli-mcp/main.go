@@ -25,12 +25,21 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	timeout := asc.DefaultExecutionTimeout
+	if value := os.Getenv("ASC_MCP_EXECUTION_TIMEOUT"); value != "" {
+		var err error
+		timeout, err = time.ParseDuration(value)
+		if err != nil || timeout <= 0 || timeout > asc.MaxExecutionTimeout {
+			log.Fatal("ASC_MCP_EXECUTION_TIMEOUT must be a positive duration of at most 30m")
+		}
+	}
 	runner, err := asc.New(asc.Config{
 		Executable:     os.Getenv("ASC_CLI_PATH"),
 		KeyID:          os.Getenv("ASC_KEY_ID"),
 		IssuerID:       os.Getenv("ASC_ISSUER_ID"),
 		PrivateKeyPath: os.Getenv("ASC_PRIVATE_KEY_PATH"),
 		ArtifactDir:    os.Getenv("ASC_ARTIFACT_DIR"),
+		Timeout:        timeout,
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -39,7 +48,7 @@ func main() {
 	case "", "stdio":
 		runStdio(ctx, runner)
 	case "http":
-		runHTTP(ctx, runner)
+		runHTTP(ctx, runner, timeout)
 	default:
 		log.Fatal("MCP_TRANSPORT must be stdio or http")
 	}
@@ -55,14 +64,15 @@ func runStdio(ctx context.Context, runner *asc.Runner) {
 	}
 }
 
-func runHTTP(ctx context.Context, runner *asc.Runner) {
+func runHTTP(ctx context.Context, runner *asc.Runner, timeout time.Duration) {
 	s, err := remote.New(ctx, remote.Config{
-		PublicURL:  os.Getenv("MCP_PUBLIC_URL"),
-		Issuer:     os.Getenv("MCP_AUTH_ISSUER"),
-		JWKSURL:    os.Getenv("MCP_AUTH_JWKS_URL"),
-		Subject:    os.Getenv("MCP_AUTH_SUBJECT"),
-		ClientID:   os.Getenv("MCP_AUTH_CLIENT_ID"),
-		ListenAddr: os.Getenv("MCP_LISTEN_ADDR"),
+		PublicURL:        os.Getenv("MCP_PUBLIC_URL"),
+		Issuer:           os.Getenv("MCP_AUTH_ISSUER"),
+		JWKSURL:          os.Getenv("MCP_AUTH_JWKS_URL"),
+		Subject:          os.Getenv("MCP_AUTH_SUBJECT"),
+		ClientID:         os.Getenv("MCP_AUTH_CLIENT_ID"),
+		ListenAddr:       os.Getenv("MCP_LISTEN_ADDR"),
+		ExecutionTimeout: timeout,
 	}, runner)
 	if err != nil {
 		log.Fatal(err)
