@@ -1,0 +1,15 @@
+name: Feature request
+description: A missing operation, workflow or client integration.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: The App Store Connect task, and which `asc` command or API operation covers it, if you know.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is the current tool set not enough?

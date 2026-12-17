@@ -1,86 +1,101 @@
 # ASC CLI MCP
 
-A Model Context Protocol server for App Store Connect, backed by the [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI).
+An MCP server that gives AI clients (Claude, Codex, ChatGPT, Cursor) read and write access to App Store Connect. It wraps the [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI) instead of reimplementing Apple's API.
 
-**Status:** Development preview. Stdio and OAuth-protected Streamable HTTP transports are implemented and tested with fixtures. Real-provider/client integration and release verification are pending.
+> **Status: preview.** Offline-tested; live Apple testing is in progress. Use a least-privilege API key and keep writes reversible.
 
-## Scope
+**Platforms:** macOS and Linux, on amd64 and arm64. Windows is not supported.
 
-- App Store Connect app information, versions, builds, metadata, localizations, screenshots and releases.
-- TestFlight groups, testers, build assignment and feedback.
-- Pricing, availability, subscriptions, in-app purchases and review workflows.
-- Analytics, sales reporting, provisioning and other supported API resources.
-- Both read and write operations, subject to the authenticated account's privileges and operation policy.
+## Install
 
-The server delegates Apple API execution to a pinned upstream CLI rather than maintaining a duplicate API client. It uses a discoverable, validated operation catalog instead of duplicating the upstream endpoint definitions.
-
-App Store Connect UI-only features and operations unavailable to the configured API key are outside the server's guarantees. App Store Server API functionality requires separate credential and coverage evaluation.
-
-## Local development preview
-
-Go 1.27.5 or newer and the reviewed upstream `asc` 7.19.2 binary are required. The server checks the CLI's SHA-256 digest at startup. Use the official released binary for your platform and a team API key stored in a file readable only by its owner.
+Download a release archive. Each one bundles the server and the exact `asc` CLI it is pinned to.
 
 ```sh
-go build -o asc-cli-mcp ./cmd/asc-cli-mcp
-export ASC_CLI_PATH=/absolute/path/to/asc
-export ASC_KEY_ID=YOUR_KEY_ID
-export ASC_ISSUER_ID=YOUR_ISSUER_ID
-export ASC_PRIVATE_KEY_PATH=/absolute/path/to/AuthKey.p8
-./asc-cli-mcp
+VERSION=0.1.0 PLATFORM=darwin_arm64   # or darwin_amd64, linux_amd64, linux_arm64
+curl -fsSLO "https://github.com/shoshins/asc-cli-mcp/releases/download/v$VERSION/asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz"
+tar -xzf "asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz"
+# Optional: verify the build provenance
+gh attestation verify "asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz" --repo shoshins/asc-cli-mcp
 ```
 
-Configure your local MCP client to launch the binary over stdio with these operator-controlled variables. No network listener is started.
+Keep `asc-cli-mcp` and `asc` in the same directory. You can also use the container image `ghcr.io/shoshins/asc-cli-mcp` ([container docs](docs/container.md)).
+
+## Configure
+
+1. In App Store Connect, go to **Users and Access → Integrations → App Store Connect API → Team Keys** and create a key. Start with the **Developer** role.
+2. Download the `.p8` file (you can only download it once), store it outside any repository, and run `chmod 600` on it.
+3. Set:
+
+| Variable | Value |
+| --- | --- |
+| `ASC_KEY_ID` | Key ID (10 characters) |
+| `ASC_ISSUER_ID` | Issuer ID (UUID, shown above the key list) |
+| `ASC_PRIVATE_KEY_PATH` | Absolute path to the `.p8` file |
+
+## Connect a client
+
+**Claude Code**
+```sh
+claude mcp add asc -e ASC_KEY_ID=... -e ASC_ISSUER_ID=... -e ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-cli-mcp
+```
+
+**Codex**
+```sh
+codex mcp add asc --env ASC_KEY_ID=... --env ASC_ISSUER_ID=... --env ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-cli-mcp
+```
+
+**Claude Desktop, Cursor and other JSON-configured clients**
+```json
+{
+  "mcpServers": {
+    "asc": {
+      "command": "/abs/path/asc-cli-mcp",
+      "env": {
+        "ASC_KEY_ID": "...",
+        "ASC_ISSUER_ID": "...",
+        "ASC_PRIVATE_KEY_PATH": "/abs/AuthKey.p8"
+      }
+    }
+  }
+}
+```
+
+Then ask, for example: *"List my apps in App Store Connect."*
+
+## Tools
 
 | Tool | Purpose |
 | --- | --- |
-| `search_operations` | Search the embedded upstream catalog (50 results per page). |
-| `describe_operation` | Inspect an exact method/path template and its schema. |
-| `read_operation` | Call a validated GET operation, one response at a time. |
-| `prepare_write` | Preview the exact method, resolved path and JSON body, without calling Apple. |
-| `execute_write` | Consume a single-use, five-minute token and return the structured mutation outcome. |
-| `artifact_namespace` | Return the authenticated caller's operator staging namespace. |
-| `prepare_workflow` | Preview a typed media or build upload, release staging or review submission. |
-| `execute_workflow` | Execute the exact approved workflow, with reconciliation guidance. |
+| `search_operations` / `describe_operation` | Find and inspect any of the ~1,300 App Store Connect API operations |
+| `read_operation` | Run a GET operation |
+| `prepare_write` → `execute_write` | Preview a POST/PATCH/DELETE, then run it after you approve it (single-use, 5-minute token) |
+| `prepare_workflow` → `execute_workflow` | Screenshot, video and build uploads, release staging, review submission |
+| `artifact_namespace` | Staging location for upload workflows |
 
-The JSON API passthrough supports GET, POST, PATCH and DELETE. To preserve the write authorization boundary, raw JSON results are normalized and all `uploadOperations` fields (presigned mutation URLs and request headers) are removed; use the confirmed typed workflow tools for asset and build transfers. Eight specialized read endpoints (app/build performance metrics, performance overview, diagnostic logs, subscription/IAP offer-code values, sales and finance reports) are supported through fixed CLI adapters. The catalog exposes the selected adapter as `json_api` or `specialized_cli`; `json_supported` continues to describe the upstream raw JSON passthrough. Sales and finance reports are returned as UTF-8 TSV inside a JSON object; compressed artifacts are limited to 8 MiB and decoded/serialized results to the configured response limit (2 MiB by default). Large reports are rejected, not truncated. Typed, operator-staged screenshot, MP4 preview, purchase/subscription review screenshot and IPA/PKG build uploads, release staging by copying existing version localization text or applying an explicit bounded locale metadata manifest, and submission of an existing build for review are implemented. See [workflow setup](docs/workflows.md). Build packages use an operator-controlled, content-addressed staging boundary and a bounded synchronous upload/commit, without waiting for Apple processing. Metadata manifest staging generates private canonical localization files from approved fields without accepting paths, default fallbacks, clears or deletions. Durable background operations, destructive media replacement and remaining CLI-only workflows are pending. Discoverability in the catalog does not guarantee availability for the configured key or JSON transport. Write bodies must be UTF-8 JSON objects with unique member names at every level (including escaped equivalents), with a maximum nesting depth of 64. Ambiguous bodies cannot receive a confirmation; accepted body bytes are retained unchanged. The preview is not an Apple dry run: the CLI validates the detailed schema when executing. Generic `execute_write` results distinguish `cli_succeeded` (the CLI reported success, not necessarily completed Apple processing), `not_dispatched` (a pre-dispatch failure was proven), and `unknown` (the CLI could have modified remote state). A consumed token is never reusable. Inspect the supplied catalog-backed reconciliation reads, if available, and the relevant remote state before preparing another write after an unknown outcome. A collection GET is not definitive proof of a POST's outcome. If a client disconnects before receiving a result, treat the state as unknown; do not automatically retry or prepare another mutation. Obtain fresh human approval for any subsequent write.
+Writes always go through a preview that you approve; the server never retries one on its own. Details: [tools](docs/tools.md), [workflows](docs/workflows.md).
 
-A local development container can also be built; see [container instructions](docs/container.md). No public image is published.
+## Remote (HTTP) mode
 
-## Remote development preview
-
-HTTP mode is opt-in and requires an external OAuth authorization server. It does not issue tokens or implement login itself. Configure the authorization server to support the OAuth authorization-code flow with S256 PKCE, resource indicators, and a client registration mode supported by your MCP client. Its access tokens must use the RFC 9068 JWT access-token profile, RS256 signing, the exact MCP resource URL as an audience, and the required scopes.
-
-In addition to the ASC variables above, configure:
-
-```sh
-export MCP_TRANSPORT=http
-export MCP_PUBLIC_URL=https://mcp.example.com/mcp
-export MCP_AUTH_ISSUER=https://auth.example.com/
-export MCP_AUTH_JWKS_URL=https://auth.example.com/.well-known/jwks.json
-export MCP_AUTH_SUBJECT=YOUR_OPERATOR_SUBJECT
-export MCP_LISTEN_ADDR=127.0.0.1:8080
-# Optional: restrict access to one registered OAuth client.
-export MCP_AUTH_CLIENT_ID=YOUR_OAUTH_CLIENT_ID
-./asc-cli-mcp
-```
-
-Use the issuer and JWKS URI from your provider's discovery document. Configure these resource-specific scopes in the authorization server:
-
-| Scope | Capability |
-| --- | --- |
-| `asc:read` | Initialize the MCP connection, discover operations and read JSON API responses. |
-| `asc:write` | In addition to `asc:read`, prepare and execute confirmed mutations. |
-
-Serve the configured public URL over HTTPS through a trusted reverse proxy or tunnel; keep the underlying HTTP listener private and preserve the original Host header. The server advertises protected resource metadata at `/.well-known/oauth-protected-resource/mcp` and the root well-known path. It rejects requests with an unexpected Host or Origin and does not accept tokens in query parameters. The MCP endpoint is stateless; confirmation state stays in memory, so restart or routing to another instance invalidates pending writes. Deploy one instance for this preview.
-
-See [remote authentication](docs/remote-authentication.md) for the trust model, configuration contract and verification limitations.
+Experimental. OAuth-protected Streamable HTTP for ChatGPT and other remote clients. See [remote authentication](docs/remote-authentication.md).
 
 ## Security
 
-Credentials remain on the server. Clients cannot supply executable paths, shell commands, arbitrary environment variables, or credential file paths. The stdio server assumes a trusted local operator; the MCP client must enforce explicit human approval before executing a write. Tokens bind requests and prevent replay, but are not proof of human approval. The optional remote transport requires a verified OAuth access token on each request, one explicitly allowed operator subject and the applicable operation scopes. The confirmation token is bound to the verified subject and OAuth client. It still does not prove human approval. Tests use fixtures rather than live Apple credentials.
+- Credentials stay on your machine. Clients can't pass paths, shell commands or environment variables.
+- At startup, the server checks that `asc` matches the pinned release's SHA-256.
+- Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-See [architecture](docs/architecture.md) for the proposed design and verification requirements.
+## Roadmap
+
+- [x] Read/write API access, typed upload and release workflows, stdio and OAuth HTTP transports
+- [x] Reproducible macOS/Linux releases with build-provenance attestations; automatic upstream CLI updates
+- [ ] Live verification against App Store Connect (reads, then writes)
+- [ ] ChatGPT end-to-end over HTTPS with a real OAuth provider
+- [ ] Homebrew tap
+- [ ] Metadata directory import, media replacement, durable background operations
+- [ ] Pagination helpers and Apple-specific error recovery
+
+Detailed status: [docs/status.md](docs/status.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. This is an independent project and is not affiliated with or endorsed by Apple or the upstream CLI project. Upstream software retains its own license and attribution.
+MIT. Bundled third-party licenses are in [`licenses/`](licenses/) and in each release archive. This project is not affiliated with or endorsed by Apple or the upstream CLI project.

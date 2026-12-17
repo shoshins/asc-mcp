@@ -1,0 +1,39 @@
+name: Bug report
+description: Something doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Never paste API keys, issuer IDs, `.p8` contents, tokens or customer data. Use placeholders."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `asc-cli-mcp --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [macOS arm64, macOS amd64, Linux amd64, Linux arm64, Container]
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport and client
+      options: [stdio – Claude Code, stdio – Claude Desktop, stdio – Codex, stdio – Cursor, stdio – other, HTTP – ChatGPT, HTTP – other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Tool name, operation ID, what you expected and what you got (redacted).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce

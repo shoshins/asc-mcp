@@ -17,6 +17,10 @@ import (
 	"github.com/shoshins/asc-cli-mcp/internal/asc"
 )
 
+// Version is the server release version, set at build time with
+// -ldflags "-X github.com/shoshins/asc-cli-mcp/internal/server.Version=...".
+var Version = "0.1.0-dev"
+
 const (
 	confirmationTTL = 5 * time.Minute
 	maxPending      = 64
@@ -79,7 +83,7 @@ func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.S
 	}
 	slices.Sort(s.sorted)
 	s.workflows, _ = backend.(workflowBackend)
-	server := mcp.NewServer(&mcp.Implementation{Name: "asc-cli-mcp", Version: "0.1.0-dev"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "asc-cli-mcp", Version: Version}, nil)
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	destructive := true
 	write := &mcp.ToolAnnotations{DestructiveHint: &destructive}

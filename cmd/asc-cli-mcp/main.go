@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -23,6 +25,10 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Printf("asc-cli-mcp %s (App Store Connect CLI %s)\n", server.Version, asc.Version)
+		return
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	timeout := asc.DefaultExecutionTimeout
@@ -34,7 +40,7 @@ func main() {
 		}
 	}
 	runner, err := asc.New(asc.Config{
-		Executable:     os.Getenv("ASC_CLI_PATH"),
+		Executable:     cliPath(),
 		KeyID:          os.Getenv("ASC_KEY_ID"),
 		IssuerID:       os.Getenv("ASC_ISSUER_ID"),
 		PrivateKeyPath: os.Getenv("ASC_PRIVATE_KEY_PATH"),
@@ -95,4 +101,20 @@ func runHTTP(ctx context.Context, runner *asc.Runner, timeout time.Duration) {
 		return
 	}
 	<-done
+}
+
+// cliPath returns ASC_CLI_PATH, or the asc executable bundled next to this
+// binary in release archives. The runner still verifies its pinned digest.
+func cliPath() string {
+	if path := os.Getenv("ASC_CLI_PATH"); path != "" {
+		return path
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(self); err == nil {
+		self = resolved
+	}
+	return filepath.Join(filepath.Dir(self), "asc")
 }
