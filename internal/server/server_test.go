@@ -81,6 +81,10 @@ func TestMCPToolsAndConfirmation(t *testing.T) {
 	<-backend.calls
 	call("read_operation", map[string]any{"operation_id": "PATCH /v1/apps/{id}", "ids": []string{"123"}}, true)
 	call("execute_write", map[string]any{"confirmation_token": "unknown"}, true)
+	call("prepare_write", map[string]any{"operation_id": "PATCH /v1/apps/{id}", "ids": []string{"123"}, "body": `{"data":{"id":"123","\u0069d":"456"}}`}, true)
+	if len(backend.calls) != 0 {
+		t.Fatal("ambiguous write was dispatched")
+	}
 	body := `{"data":{"type":"apps","id":"123"}}`
 	got := call("prepare_write", map[string]any{"operation_id": "PATCH /v1/apps/{id}", "ids": []string{"123"}, "body": body}, false)
 	b, err := json.Marshal(got.StructuredContent)

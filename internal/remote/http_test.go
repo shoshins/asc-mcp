@@ -244,6 +244,10 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 	}
 	call(readOnly, "read_operation", map[string]any{"operation_id": "GET /v1/apps"}, false)
 	<-backend.calls
+	call(writer, "prepare_write", map[string]any{"operation_id": "PATCH /v1/apps/{id}", "ids": []string{"123"}, "body": `{"data":{"id":"123","id":"456"}}`}, true)
+	if len(backend.calls) != 0 {
+		t.Fatal("ambiguous write was dispatched")
+	}
 	body := `{"data":{"type":"apps","id":"123"}}`
 	args := map[string]any{"operation_id": "PATCH /v1/apps/{id}", "ids": []string{"123"}, "body": body}
 	denied := call(readOnly, "prepare_write", args, true)

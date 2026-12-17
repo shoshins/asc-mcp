@@ -148,9 +148,8 @@ func (req Request) Validate() (string, error) {
 		if o.Method == "GET" {
 			return "", errors.New("GET does not accept a body")
 		}
-		var object map[string]json.RawMessage
-		if json.Unmarshal([]byte(req.Body), &object) != nil || object == nil {
-			return "", errors.New("request body must be a JSON object")
+		if err := validateMutationBody(req.Body); err != nil {
+			return "", err
 		}
 	}
 	return path, nil

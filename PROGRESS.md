@@ -18,6 +18,7 @@
 - Raw API output strips capability-bearing `uploadOperations` fields recursively for read and write results; regression tests cover nested data, escaped keys, duplicate parent keys and exact JSON numbers.
 - Container packaging collects root-level license and notice files from linked wrapper Go modules. CI includes Git history secret scanning, automated attribution-trailer checks, Go package-level vulnerability analysis, a same-toolchain wrapper reproducibility check, a Linux/amd64 image vulnerability gate and a CycloneDX SBOM artifact. Release verification remains pending.
 - Updated `golang.org/x/sys` to the fixed version for GO-2026-5024, a Windows-only advisory outside the current supported platforms.
+- Mutation previews reject duplicate JSON object members (including escaped equivalents), invalid UTF-8, trailing data and excessive nesting before confirmation or dispatch. Valid request bytes are preserved; regression fixtures exercise local and authenticated HTTP preparation.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
