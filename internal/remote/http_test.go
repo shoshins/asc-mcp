@@ -23,7 +23,7 @@ type fixtureBackend struct {
 }
 
 func (f *fixtureBackend) ListOperations(context.Context) ([]asc.Operation, error) {
-	return []asc.Operation{{Method: "GET", Path: "/v1/apps"}, {Method: "PATCH", Path: "/v1/apps/{id}"}}, nil
+	return []asc.Operation{{Method: "GET", Path: "/v1/apps"}, {Method: "GET", Path: "/v1/apps/{id}"}, {Method: "PATCH", Path: "/v1/apps/{id}"}}, nil
 }
 
 func (f *fixtureBackend) DescribeOperation(_ context.Context, op asc.Operation) (json.RawMessage, error) {
@@ -34,7 +34,20 @@ func (f *fixtureBackend) Execute(_ context.Context, req asc.Request, confirmed b
 	if req.Operation.Method != "GET" && !confirmed {
 		return nil, asc.ErrUnconfirmed
 	}
+	if len(req.IDs) == 1 && req.IDs[0] == "not-dispatched" {
+		return nil, asc.ErrNotDispatched
+	}
 	f.calls <- req
+	if len(req.IDs) == 1 {
+		switch req.IDs[0] {
+		case "timeout":
+			return nil, context.DeadlineExceeded
+		case "invalid-output":
+			return nil, asc.ErrInvalidJSON
+		case "exit-error":
+			return nil, &asc.ExitError{Code: 3}
+		}
+	}
 	return json.RawMessage(`{"data":[]}`), nil
 }
 
@@ -271,6 +284,39 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 		raw, err := json.Marshal(result.StructuredContent)
 		if err != nil || json.Unmarshal(raw, out) != nil {
 			t.Fatalf("invalid structured result: %s, %v", raw, err)
+		}
+	}
+
+	for _, id := range []string{"timeout", "invalid-output", "exit-error", "not-dispatched"} {
+		var preview server.Preview
+		decode(call(writer, "prepare_write", map[string]any{
+			"operation_id": "PATCH /v1/apps/{id}", "ids": []string{id},
+		}, false), &preview)
+		if preview.ConfirmationToken == "" {
+			t.Fatal("missing write confirmation")
+		}
+		execute := map[string]any{"confirmation_token": preview.ConfirmationToken}
+		var outcome server.WriteOutcome
+		decode(call(refreshed, "execute_write", execute, false), &outcome)
+		if outcome.JSON != "" || outcome.Method != "PATCH" || outcome.Path != "/v1/apps/"+id ||
+			len(outcome.Reconcile) != 1 || outcome.Reconcile[0].OperationID != "GET /v1/apps/{id}" ||
+			len(outcome.Reconcile[0].IDs) != 1 || outcome.Reconcile[0].IDs[0] != id {
+			t.Fatalf("invalid write outcome: %+v", outcome)
+		}
+		if id == "not-dispatched" {
+			if outcome.Outcome != "not_dispatched" || len(backend.calls) != 0 {
+				t.Fatal("pre-dispatch failure was misclassified")
+			}
+		} else {
+			if outcome.Outcome != "unknown" || !strings.Contains(outcome.Message, "Do not retry automatically") ||
+				len(backend.calls) != 1 {
+				t.Fatalf("ambiguous write was misclassified: %+v", outcome)
+			}
+			<-backend.calls
+		}
+		call(writer, "execute_write", execute, true)
+		if len(backend.calls) != 0 {
+			t.Fatal("failed write confirmation was replayed")
 		}
 	}
 	assertChallenge := func(result *mcp.CallToolResult) {

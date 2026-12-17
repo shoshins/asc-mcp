@@ -39,6 +39,8 @@ var (
 	ErrOutputLimit = errors.New("CLI output limit exceeded")
 	ErrInvalidJSON = errors.New("CLI returned invalid JSON")
 	ErrUnconfirmed = errors.New("operation requires confirmation")
+	// ErrNotDispatched identifies failures before a CLI subprocess was started.
+	ErrNotDispatched = errors.New("CLI request was not dispatched")
 )
 
 // Config is supplied by the operator, never by an MCP request.
@@ -174,18 +176,18 @@ func (r *Runner) runPrepared(ctx context.Context, args []string, body []byte, re
 	case r.slots <- struct{}{}:
 		defer func() { <-r.slots }()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, errors.Join(ErrNotDispatched, ctx.Err())
 	}
 
 	home, err := os.MkdirTemp("", "asc-cli-mcp-")
 	if err != nil {
-		return nil, errors.New("cannot create isolated CLI directory")
+		return nil, errors.Join(ErrNotDispatched, errors.New("cannot create isolated CLI directory"))
 	}
 	defer os.RemoveAll(home)
 	if prepare != nil {
 		args, err = prepare(ctx, home)
 		if err != nil {
-			return nil, err
+			return nil, errors.Join(ErrNotDispatched, err)
 		}
 	}
 
@@ -193,7 +195,7 @@ func (r *Runner) runPrepared(ctx context.Context, args []string, body []byte, re
 	if report {
 		executable, err = os.Executable()
 		if err != nil {
-			return nil, errors.New("could not locate report worker")
+			return nil, errors.Join(ErrNotDispatched, errors.New("could not locate report worker"))
 		}
 		args = []string{ReportWorkerArgument}
 	}
@@ -229,6 +231,15 @@ func (r *Runner) runPrepared(ctx context.Context, args []string, body []byte, re
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err = cmd.Run()
 
+	// Only a failed process start proves no CLI invocation was dispatched.
+	// Errors after a successful start cannot establish remote write state.
+	if err != nil && cmd.Process == nil {
+		cause := ctx.Err()
+		if cause == nil {
+			cause = errors.New("could not start App Store Connect CLI")
+		}
+		return nil, errors.Join(ErrNotDispatched, cause)
+	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

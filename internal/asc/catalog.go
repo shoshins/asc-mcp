@@ -161,7 +161,7 @@ func (req Request) Validate() (string, error) {
 func (r *Runner) Execute(ctx context.Context, req Request, confirmed bool) (json.RawMessage, error) {
 	path, err := req.Validate()
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(ErrNotDispatched, err)
 	}
 	readOnly := req.Operation.Method == "GET"
 	if readOnly && isReport(req.Operation) {

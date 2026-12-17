@@ -87,7 +87,7 @@ func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.S
 	mcp.AddTool(server, &mcp.Tool{Name: "describe_operation", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Inspect the query parameters, request attributes and relationships for an exact operation ID before calling it."}, s.describe)
 	mcp.AddTool(server, &mcp.Tool{Name: "read_operation", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Execute a catalog GET operation through the JSON API or a supported specialized CLI adapter. Returns one JSON response; use documented cursor parameters for further pages."}, s.read)
 	mcp.AddTool(server, &mcp.Tool{Name: "prepare_write", Meta: s.securityMeta(true), Annotations: readOnly, Description: "Prepare a POST, PATCH or DELETE. Returns the exact proposed request and a short-lived single-use token. Does not send a request to Apple. Present the complete preview for user approval before executing."}, s.prepare)
-	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Meta: s.securityMeta(true), Annotations: write, Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if Apple returns an error. Never retry automatically."}, s.execute)
+	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Meta: s.securityMeta(true), Annotations: write, Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if execution fails. Inspect the structured outcome and reconciliation reads; never retry automatically."}, s.execute)
 	if s.workflows != nil {
 		mcp.AddTool(server, &mcp.Tool{Name: "artifact_namespace", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Return the caller-specific operator staging namespace, if enabled. Never returns a filesystem path."}, s.artifactNamespace)
 		mcp.AddTool(server, &mcp.Tool{Name: "prepare_workflow", Meta: s.securityMeta(true), Annotations: readOnly, Description: "Preview a typed media upload or review submission without calling Apple. Verify the target, artifact digest and effects; obtain explicit human approval before executing."}, s.prepareWorkflow)
@@ -329,15 +329,54 @@ type ExecuteInput struct {
 	ConfirmationToken string `json:"confirmation_token" jsonschema:"Token returned by prepare_write for the explicitly approved request"`
 }
 
-func (s *service) execute(ctx context.Context, call *mcp.CallToolRequest, in ExecuteInput) (*mcp.CallToolResult, JSONOutput, error) {
+// WriteOutcome separates CLI success from proven pre-dispatch failure and
+// remote state that cannot be determined after a subprocess invocation.
+type WriteOutcome struct {
+	Outcome   string             `json:"outcome" jsonschema:"cli_succeeded, not_dispatched, or unknown"`
+	JSON      string             `json:"json,omitempty"`
+	Message   string             `json:"message"`
+	Method    string             `json:"method"`
+	Path      string             `json:"path"`
+	Reconcile []asc.WorkflowRead `json:"reconcile"`
+}
+
+func (s *service) reconciliationReads(req asc.Request) []asc.WorkflowRead {
+	reads := []asc.WorkflowRead{}
+	// Only suggest a real GET template in the loaded catalog. A collection
+	// read is a starting point, not proof of whether a POST was applied.
+	id := "GET " + req.Operation.Path
+	if op, ok := s.operations[id]; ok && op.Method == "GET" {
+		reads = append(reads, asc.WorkflowRead{OperationID: id, IDs: append([]string{}, req.IDs...)})
+	}
+	return reads
+}
+
+func (s *service) execute(ctx context.Context, call *mcp.CallToolRequest, in ExecuteInput) (*mcp.CallToolResult, WriteOutcome, error) {
 	principal, denied := s.authorize(call, true)
 	if denied != nil {
-		return denied, JSONOutput{}, nil
+		return denied, WriteOutcome{}, nil
 	}
 	p, err := s.consume(in.ConfirmationToken, principal, false)
 	if err != nil {
-		return nil, JSONOutput{}, err
+		return nil, WriteOutcome{}, err
 	}
+	path, err := p.request.Validate()
+	if err != nil {
+		return nil, WriteOutcome{}, err
+	}
+	out := WriteOutcome{Method: p.request.Operation.Method, Path: path, Reconcile: s.reconciliationReads(p.request)}
 	data, err := s.backend.Execute(ctx, p.request, true)
-	return nil, JSONOutput{JSON: string(data)}, err
+	switch {
+	case err == nil:
+		out.Outcome = "cli_succeeded"
+		out.JSON = string(data)
+		out.Message = "The CLI reported success. Inspect the current state if Apple is still processing the change."
+	case errors.Is(err, asc.ErrNotDispatched), errors.Is(err, asc.ErrUnconfirmed):
+		out.Outcome = "not_dispatched"
+		out.Message = "The CLI request was not dispatched. The confirmation is consumed; obtain fresh approval before another attempt."
+	default:
+		out.Outcome = "unknown"
+		out.Message = "A remote change may have occurred. Inspect the relevant App Store Connect state, using reconciliation reads when available, before preparing another write. Do not retry automatically."
+	}
+	return nil, out, nil
 }

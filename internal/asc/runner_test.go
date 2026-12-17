@@ -137,3 +137,46 @@ func TestChecksumMismatch(t *testing.T) {
 		t.Fatal("invalid executable accepted")
 	}
 }
+
+func TestWriteDispatchClassification(t *testing.T) {
+	req := Request{Operation: Operation{Method: "PATCH", Path: "/v1/apps/{id}"}, IDs: []string{"123"}}
+	ctx := context.Background()
+	t.Run("start failure", func(t *testing.T) {
+		r := fakeRunner(t, "exit 0", nil)
+		if err := os.Remove(r.config.Executable); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Execute(ctx, req, true); !errors.Is(err, ErrNotDispatched) {
+			t.Fatalf("expected pre-dispatch error, got %v", err)
+		}
+	})
+	for _, item := range []struct {
+		name, script string
+		want         error
+	}{
+		{"invalid output", "printf 'invalid'", ErrInvalidJSON},
+		{"output limit", "printf '123456789'", ErrOutputLimit},
+		{"timeout", "while :; do :; done", context.DeadlineExceeded},
+		{"nonzero exit", "exit 3", nil},
+	} {
+		t.Run(item.name, func(t *testing.T) {
+			r := fakeRunner(t, item.script, func(c *Config) {
+				c.MaxOutputBytes = 8
+				c.Timeout = time.Second
+			})
+			_, err := r.Execute(ctx, req, true)
+			if err == nil || errors.Is(err, ErrNotDispatched) {
+				t.Fatalf("launched CLI failure was misclassified: %v", err)
+			}
+			if item.want != nil && !errors.Is(err, item.want) {
+				t.Fatalf("expected %v, got %v", item.want, err)
+			}
+			if item.want == nil {
+				var exit *ExitError
+				if !errors.As(err, &exit) || exit.Code != 3 {
+					t.Fatalf("expected exit code 3, got %v", err)
+				}
+			}
+		})
+	}
+}
