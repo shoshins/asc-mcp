@@ -19,16 +19,17 @@ var (
 )
 
 type WorkflowRequest struct {
-	Kind            string `json:"kind" jsonschema:"screenshot, video_preview, iap_review_screenshot, subscription_review_screenshot, build_upload, stage_release, or submit_review"`
-	TargetID        string `json:"target_id" jsonschema:"Exact version localization, IAP, subscription or App Store version ID; numeric app ID for build_upload or stage_release"`
+	Kind            string `json:"kind" jsonschema:"screenshot, video_preview, iap_review_screenshot, subscription_review_screenshot, build_upload, stage_release, stage_release_metadata, or submit_review"`
+	TargetID        string `json:"target_id" jsonschema:"Exact version localization, IAP, subscription or App Store version ID; numeric app ID for build_upload or release staging"`
 	ArtifactID      string `json:"artifact_id,omitempty" jsonschema:"Operator-staged SHA-256.ext artifact ID for media or build upload workflows"`
 	DeviceType      string `json:"device_type,omitempty" jsonschema:"Apple device/display enum for screenshot or video_preview"`
 	AppID           string `json:"app_id,omitempty" jsonschema:"Numeric app ID for submit_review"`
-	BuildID         string `json:"build_id,omitempty" jsonschema:"Existing build ID for stage_release or submit_review"`
-	Platform        string `json:"platform,omitempty" jsonschema:"IOS, MAC_OS, TV_OS or VISION_OS for build_upload, stage_release or submit_review"`
-	Version         string `json:"version,omitempty" jsonschema:"Target version string for build_upload or stage_release"`
+	BuildID         string `json:"build_id,omitempty" jsonschema:"Existing build ID for release staging or submit_review"`
+	Platform        string `json:"platform,omitempty" jsonschema:"IOS, MAC_OS, TV_OS or VISION_OS for build_upload, release staging or submit_review"`
+	Version         string `json:"version,omitempty" jsonschema:"Target version string for build_upload or release staging"`
 	BuildNumber     string `json:"build_number,omitempty" jsonschema:"Exact CFBundleVersion build number for build_upload"`
 	SourceVersionID string `json:"source_version_id,omitempty" jsonschema:"Exact source App Store version UUID from which stage_release copies localization text"`
+	MetadataJSON    string `json:"metadata_json,omitempty" jsonschema:"For stage_release_metadata only: JSON object of app_info and version scopes, each mapping canonical locales to explicit nonempty metadata field strings"`
 }
 
 type WorkflowRead struct {
@@ -46,7 +47,7 @@ type WorkflowPlan struct {
 func workflowCommand(req WorkflowRequest, mediaPath string) ([]string, WorkflowPlan, error) {
 	plan := WorkflowPlan{Request: req}
 	invalid := errors.New("invalid or unsupported workflow parameters")
-	if !exactIDPattern.MatchString(req.TargetID) {
+	if !exactIDPattern.MatchString(req.TargetID) || (req.Kind != "stage_release_metadata" && req.MetadataJSON != "") {
 		return nil, plan, invalid
 	}
 
@@ -84,12 +85,11 @@ func workflowCommand(req WorkflowRequest, mediaPath string) ([]string, WorkflowP
 			"--version", req.Version, "--build-number", req.BuildNumber, "--platform", req.Platform,
 			"--if-exists", "fail", "--checksum", "--concurrency", "2", "--output", "json"}, plan, nil
 	}
-	// Release staging is deliberately separate from submission. This variant
-	// copies existing localization text, not arbitrary files or directories.
-	if req.Kind == "stage_release" {
+	// Release staging is deliberately separate from submission. The metadata
+	// variant generates a private canonical tree from explicit locale patches.
+	if req.Kind == "stage_release" || req.Kind == "stage_release_metadata" {
 		if strings.Contains(req.TargetID, "-") || req.ArtifactID != "" || req.DeviceType != "" || req.AppID != "" || req.BuildNumber != "" ||
-			!exactIDPattern.MatchString(req.BuildID) || !versionPattern.MatchString(req.Version) ||
-			!exactIDPattern.MatchString(req.SourceVersionID) || !strings.Contains(req.SourceVersionID, "-") {
+			!exactIDPattern.MatchString(req.BuildID) || !versionPattern.MatchString(req.Version) {
 			return nil, plan, invalid
 		}
 		switch req.Platform {
@@ -97,10 +97,28 @@ func workflowCommand(req WorkflowRequest, mediaPath string) ([]string, WorkflowP
 		default:
 			return nil, plan, invalid
 		}
+		var source []string
+		var metadataEffect string
+		if req.Kind == "stage_release" {
+			if !exactIDPattern.MatchString(req.SourceVersionID) || !strings.Contains(req.SourceVersionID, "-") {
+				return nil, plan, invalid
+			}
+			source = []string{"--copy-metadata-from", req.SourceVersionID}
+			metadataEffect = "Copy localization text from the specified source version into existing target locales, potentially overwriting their text"
+		} else {
+			if req.SourceVersionID != "" {
+				return nil, plan, invalid
+			}
+			if _, err := releaseMetadataFiles(req.Version, req.MetadataJSON); err != nil {
+				return nil, plan, err
+			}
+			source = []string{"--metadata-dir", metadataDirectory}
+			metadataEffect = "Create or update the explicitly listed app-info and version localizations, potentially overwriting supplied fields; an app-info locale creation may also create a version localization. No default fallback, field clear or deletion is authorized; fail if the upstream plan requires deletions"
+		}
 		plan.Effects = []string{
 			"Verify the existing build belongs to the selected app and platform",
 			"Ensure or create the exact target version",
-			"Copy localization text from the specified source version into existing target locales, potentially overwriting their text",
+			metadataEffect,
 			"Attach the specified build and run readiness validation; earlier changes may remain if readiness fails",
 			"Stop before creating a review submission; no submission or release is authorized",
 		}
@@ -108,9 +126,12 @@ func workflowCommand(req WorkflowRequest, mediaPath string) ([]string, WorkflowP
 			{"GET /v1/apps/{id}/appStoreVersions", []string{req.TargetID}},
 			{"GET /v1/builds/{id}", []string{req.BuildID}},
 		}
-		return []string{"release", "stage", "--app", req.TargetID, "--version", req.Version,
-			"--build-id", req.BuildID, "--copy-metadata-from", req.SourceVersionID, "--platform", req.Platform,
-			"--checkpoint-file", "stage-checkpoint.json", "--confirm", "--output", "json"}, plan, nil
+		if req.Kind == "stage_release_metadata" {
+			plan.Reconcile = append(plan.Reconcile, WorkflowRead{"GET /v1/apps/{id}/appInfos", []string{req.TargetID}})
+		}
+		args := []string{"release", "stage", "--app", req.TargetID, "--version", req.Version, "--build-id", req.BuildID}
+		args = append(args, source...)
+		return append(args, "--platform", req.Platform, "--checkpoint-file", "stage-checkpoint.json", "--confirm", "--output", "json"), plan, nil
 	}
 	if req.Version != "" || req.SourceVersionID != "" || req.BuildNumber != "" {
 		return nil, plan, invalid
@@ -203,10 +224,15 @@ func (r *Runner) ExecuteWorkflow(ctx context.Context, principal string, plan Wor
 		if plan.Artifact != nil {
 			return nil, errArtifact
 		}
-		if plan.Request.Kind == "stage_release" {
+		if plan.Request.Kind == "stage_release" || plan.Request.Kind == "stage_release_metadata" {
 			// The stage command may echo the absolute checkpoint path.
 			// Use an isolated cwd and redact its path as for media uploads.
-			data, err := r.runPrepared(ctx, nil, nil, false, false, func(context.Context, string) ([]string, error) {
+			data, err := r.runPrepared(ctx, nil, nil, false, false, func(ctx context.Context, home string) ([]string, error) {
+				if plan.Request.Kind == "stage_release_metadata" {
+					if err := writeReleaseMetadata(ctx, home, plan.Request.Version, plan.Request.MetadataJSON); err != nil {
+						return nil, err
+					}
+				}
 				return args, nil
 			})
 			if err != nil {

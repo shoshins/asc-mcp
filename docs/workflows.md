@@ -10,9 +10,38 @@ These workflows delegate to the reviewed ASC CLI 7.19.2. They require the config
 | subscription_review_screenshot | Subscription ID | `subscriptions review-screenshots create` |
 | build_upload | Numeric app ID, staged IPA/PKG digest, version, build number and platform | `builds upload --if-exists fail --checksum` |
 | stage_release | Numeric app ID, target version string, existing build ID, source version UUID and platform | `release stage --copy-metadata-from ... --confirm` |
+| stage_release_metadata | Numeric app ID, target version, existing build ID, platform and explicit locale metadata manifest | `release stage --metadata-dir ... --confirm` |
 | submit_review | App, version and existing build IDs and platform | `review submit --confirm` |
 
-Media uploads append or create one asset; they do not accept replacement, deletion, fan-out, resume or arbitrary file arguments. App Store review submission attaches the selected existing build if necessary and submits the version; it does not expose automatic cancellation or replacement in review. Release staging ensures or creates the specified version, copies localization text from the exact source version into existing target locales (potentially overwriting existing text), attaches the existing build and runs readiness checks. It stops before review submission. Its checkpoint exists only inside the private invocation workspace and is not available for resume; a failure may leave earlier mutations applied. Inspect the returned app-version and build reads before preparing another write. Only numeric/UUID resource IDs are accepted in these workflows. The upstream CLI/Apple validate the detailed device, media and version requirements.
+Media uploads append or create one asset; they do not accept replacement, deletion, fan-out, resume or arbitrary file arguments. App Store review submission attaches the selected existing build if necessary and submits the version; it does not expose automatic cancellation or replacement in review. Release staging ensures or creates the specified version, copies localization text from an exact source version or applies an explicit metadata manifest, attaches the existing build and runs readiness checks. It stops before review submission. Its checkpoint exists only inside the private invocation workspace and is not available for resume; a failure may leave earlier mutations applied. Inspect the returned app-version and build reads before preparing another write. Only numeric/UUID resource IDs are accepted in these workflows. The upstream CLI/Apple validate the detailed device, media and version requirements.
+
+## Release metadata manifest
+
+Use `stage_release_metadata` to supply a bounded JSON manifest instead of copying an existing version. Set `target_id` (numeric app ID), `version`, `build_id`, `platform`, and `metadata_json` (a JSON object encoded as a string). Do not set `artifact_id` or `source_version_id`. Example manifest:
+
+```json
+{
+  "app_info": {
+    "en-US": {"name": "Example", "subtitle": "Sample subtitle"}
+  },
+  "version": {
+    "en-US": {
+      "description": "Example description",
+      "supportUrl": "https://example.com/support"
+    },
+    "fr-FR": {"whatsNew": "Nouvelle version"}
+  }
+}
+```
+
+Either scope may be omitted. Each present scope must contain at least one canonical App Store metadata locale. Supported fields:
+
+- `app_info`: `name`, `subtitle`, `privacyPolicyUrl`, `privacyChoicesUrl`, `privacyPolicyText`.
+- `version`: `description`, `keywords`, `marketingUrl`, `promotionalText`, `supportUrl`, `whatsNew`.
+
+The manifest is limited to 256 KiB. The preview retains the exact manifest and rejects duplicate members, unknown fields, locale aliases, default fallback, null or blank values, surrounding whitespace, over-limit standard text fields and invalid HTTP(S) URL syntax. URL values are metadata only; preparation does not retrieve them. Omitted fields are not clears. Any remote prerequisites or locale creation conflicts remain subject to upstream validation.
+
+After explicit approval, the server materializes only the canonical `app-info/<locale>.json` and `version/<version>/<locale>.json` files in a private invocation directory, with no caller paths, archives or network downloads. It does not pass `--allow-deletes`. Adding an app-info locale may also create the corresponding version locale; if the upstream plan requires a deletion, it fails rather than deleting. Earlier version creation or other applied steps may remain after a failure. Inspect the supplied app-version, app-info and build reconciliation reads before preparing another write. There is no submission or release in this workflow. Metadata clear/deletion operations must be separately prepared through the applicable API operation.
 
 ## Operator staging
 
@@ -24,7 +53,7 @@ The standard container has a 64 MiB temporary filesystem, which is insufficient 
 
 ## Confirmation
 
-Call `prepare_workflow` with a supported kind and its parameters. It only validates the local plan and artifact; it does not contact Apple or guarantee remote readiness. Present the exact targets, digest, and ordered effects to the user. Only after explicit human approval, call `execute_workflow` with its five-minute, single-use token. The OAuth subject and client must match, and both write operations require the write scope. The token is not proof of human approval.
+Call `prepare_workflow` with a supported kind and its parameters. It only validates the local plan and artifact; it does not contact Apple or guarantee remote readiness. Present the exact targets, digest or complete metadata manifest, and ordered effects to the user. Only after explicit human approval, call `execute_workflow` with its five-minute, single-use token. The OAuth subject and client must match, and both write operations require the write scope. The token is not proof of human approval.
 
 A successful CLI response is not proof of completed Apple processing. An unknown outcome requires the returned catalog reads to verify current state. Never automatically retry, including after a timeout.
 
@@ -34,4 +63,4 @@ Prebuilt IPA/PKG upload uses the pinned upstream `builds upload` without `--wait
 
 ## Remaining scope
 
-Full App Store publishing, release staging from a metadata directory, durable checkpoint recovery, asset-library formats, destructive media replacement and local Xcode/xtool build/signing require separate artifact, toolchain and confirmation policies. They are not exposed by the typed tools in this increment.
+Full App Store publishing, metadata settings and asset-directory import, durable checkpoint recovery, asset-library formats, destructive media replacement and local Xcode/xtool build/signing require separate artifact, toolchain and confirmation policies. They are not exposed by the typed tools in this increment.

@@ -65,6 +65,9 @@ func (f *workflowBackendFixture) PrepareWorkflow(_ context.Context, principal st
 	if principal != f.owner {
 		return asc.WorkflowPlan{}, errors.New("artifact unavailable")
 	}
+	if req.Kind == "stage_release_metadata" {
+		return asc.WorkflowPlan{Request: req, Effects: []string{"Apply fixture metadata"}, Reconcile: []asc.WorkflowRead{{OperationID: "GET /v1/apps", IDs: []string{}}}}, nil
+	}
 	return asc.WorkflowPlan{
 		Request: req,
 		Artifact: &asc.ArtifactInfo{
@@ -372,6 +375,28 @@ func TestHTTPMCPScopesAndConfirmationIsolation(t *testing.T) {
 		t.Fatal("executed workflow differs from approved plan")
 	}
 	call(writer, "execute_workflow", workflowToken, true)
+
+	// The exact inline metadata manifest must survive the HTTP preview and
+	// be executable only by the same verified principal, once.
+	manifest := `{"version":{"en-US":{"description":"Approved text"}}}`
+	metadataArgs := map[string]any{"kind": "stage_release_metadata", "target_id": "123", "metadata_json": manifest}
+	assertChallenge(call(readOnly, "prepare_workflow", metadataArgs, true))
+	workflowPreview = server.WorkflowPreview{}
+	decode(call(writer, "prepare_workflow", metadataArgs, false), &workflowPreview)
+	if workflowPreview.Plan.Request.MetadataJSON != manifest || workflowPreview.Plan.Artifact != nil || workflowPreview.ConfirmationToken == "" {
+		t.Fatal("incorrect metadata preview")
+	}
+	metadataToken := map[string]any{"confirmation_token": workflowPreview.ConfirmationToken}
+	call(other, "execute_workflow", metadataToken, true)
+	assertChallenge(call(readOnly, "execute_workflow", metadataToken, true))
+	decode(call(refreshed, "execute_workflow", metadataToken, false), &outcome)
+	if outcome.Outcome != "cli_succeeded" || len(backend.workflowCalls) != 1 {
+		t.Fatal("approved metadata workflow not executed")
+	}
+	if got := <-backend.workflowCalls; got.Request.MetadataJSON != manifest {
+		t.Fatal("approved metadata manifest was changed")
+	}
+	call(writer, "execute_workflow", metadataToken, true)
 
 	// A potentially partial upstream failure must require reconciliation, not retry.
 	workflowArgs["target_id"] = "456"

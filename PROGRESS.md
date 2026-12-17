@@ -13,18 +13,19 @@
 - Bounded JWKS refresh with sanitized failure/recovery logs, whole-snapshot replacement, a 15-minute maximum age, and signing-key operation restrictions.
 - Local container build recipe with pinned build image digest and checksum-verified upstream CLI, non-root scratch runtime, read-only filesystem guidance and an offline stdio smoke test in CI.
 - File-backed sales and finance report adapters with fixed output paths, subprocess file-size limits, bounded gzip decoding, JSON-wrapped TSV and isolated cleanup.
-- Typed media and prebuilt IPA/PKG uploads, release staging by copying existing version localization text, and review submission with a principal-bound operator staging namespace, content-addressed artifacts, expiration, private invocation snapshots, shared one-time confirmation and reconciliation guidance.
+- Typed media and prebuilt IPA/PKG uploads, release staging by copying existing version localization text or applying a bounded explicit locale manifest, and review submission with a principal-bound operator staging namespace, content-addressed artifacts, expiration, private invocation snapshots, shared one-time confirmation and reconciliation guidance.
 - Generic confirmed writes expose structured CLI success, proven pre-dispatch failure or unknown remote outcome, with catalog-backed reconciliation hints and no token reuse. Offline protocol and process fixtures exercise failures before and after dispatch.
 - Raw API output strips capability-bearing `uploadOperations` fields recursively for read and write results; regression tests cover nested data, escaped keys, duplicate parent keys and exact JSON numbers.
 - Container packaging collects root-level license and notice files from linked wrapper Go modules. CI includes Git history secret scanning, automated attribution-trailer checks, Go package-level vulnerability analysis, a same-toolchain wrapper reproducibility check, native Linux/amd64 and Linux/arm64 container smoke tests and image vulnerability gates with architecture-specific CycloneDX SBOM artifacts. Release verification remains pending.
 - Updated `golang.org/x/sys` to the fixed version for GO-2026-5024, a Windows-only advisory outside the current supported platforms.
 - Mutation previews reject duplicate JSON object members (including escaped equivalents), invalid UTF-8, trailing data and excessive nesting before confirmation or dispatch. Valid request bytes are preserved; regression fixtures exercise local and authenticated HTTP preparation.
+- Metadata manifest staging validates canonical locale/field mappings, unique JSON member names and basic text/URL constraints before confirmation. Generates only private canonical localization files with no default fallback, clears or deletion flag; offline fixtures exercise the exact approved manifest, file permissions and fixed CLI arguments.
 - No live Apple API calls, production credential use or real-provider login.
 
 ## Remaining work
 
 1. Configure a compatible real OAuth provider/client and validate its end-to-end authorization flow over a private HTTPS tunnel before any production use.
-2. Metadata-directory release staging and durable checkpoint recovery, explicit media replacement workflows, other CLI-only capabilities, large-transfer acceptance and durable background operation status.
+2. Metadata settings/asset-directory import, durable checkpoint recovery, explicit media replacement workflows, other CLI-only capabilities, large-transfer acceptance and durable background operation status.
 3. Further Apple-specific error classification, durable reconciliation, explicit response pagination and operation coverage review against the pinned release.
 4. Verify full release reproducibility, review third-party license obligations (including the upstream CLI's transitive dependencies), restore compatible Go call-graph vulnerability analysis and complete release artifact/SBOM verification; client integration documentation.
 5. Authorized staging verification and release review. Never use production mutations as automated tests.
