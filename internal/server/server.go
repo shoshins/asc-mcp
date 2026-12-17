@@ -82,7 +82,7 @@ func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.S
 	write := &mcp.ToolAnnotations{DestructiveHint: &destructive}
 	mcp.AddTool(server, &mcp.Tool{Name: "search_operations", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Search the pinned ASC API catalog by resource name or method. Returns exact operation IDs and paginated results."}, s.search)
 	mcp.AddTool(server, &mcp.Tool{Name: "describe_operation", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Inspect the query parameters, request attributes and relationships for an exact operation ID before calling it."}, s.describe)
-	mcp.AddTool(server, &mcp.Tool{Name: "read_operation", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Execute a catalog GET operation. Returns a single JSON response; use documented cursor parameters for further pages."}, s.read)
+	mcp.AddTool(server, &mcp.Tool{Name: "read_operation", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Execute a catalog GET operation through the JSON API or a supported specialized CLI adapter. Returns one JSON response; use documented cursor parameters for further pages."}, s.read)
 	mcp.AddTool(server, &mcp.Tool{Name: "prepare_write", Meta: s.securityMeta(true), Annotations: readOnly, Description: "Prepare a POST, PATCH or DELETE. Returns the exact proposed request and a short-lived single-use token. Does not send a request to Apple. Present the complete preview for user approval before executing."}, s.prepare)
 	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Meta: s.securityMeta(true), Annotations: write, Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if Apple returns an error. Never retry automatically."}, s.execute)
 	return server, nil
@@ -154,6 +154,7 @@ type CatalogEntry struct {
 	Path           string `json:"path"`
 	ResponseSchema string `json:"response_schema,omitempty"`
 	JSONSupported  bool   `json:"json_supported"`
+	Adapter        string `json:"adapter"`
 }
 
 type SearchOutput struct {
@@ -177,7 +178,7 @@ func (s *service) search(_ context.Context, call *mcp.CallToolRequest, in Search
 		}
 		if out.Total >= in.Offset && len(out.Operations) < pageSize {
 			op := s.operations[id]
-			out.Operations = append(out.Operations, CatalogEntry{OperationID: id, Method: op.Method, Path: op.Path, ResponseSchema: op.ResponseSchema, JSONSupported: op.SupportsJSON()})
+			out.Operations = append(out.Operations, CatalogEntry{OperationID: id, Method: op.Method, Path: op.Path, ResponseSchema: op.ResponseSchema, JSONSupported: op.SupportsJSON(), Adapter: op.Adapter()})
 		}
 		out.Total++
 	}
@@ -243,8 +244,8 @@ func (s *service) read(ctx context.Context, call *mcp.CallToolRequest, in Reques
 	if req.Operation.Method != "GET" {
 		return nil, JSONOutput{}, errors.New("read_operation accepts only GET")
 	}
-	if !req.Operation.SupportsJSON() {
-		return nil, JSONOutput{}, errors.New("this endpoint requires a specialized non-JSON adapter")
+	if req.Operation.Adapter() == "pending" {
+		return nil, JSONOutput{}, errors.New("this endpoint requires a bounded report download adapter")
 	}
 	data, err := s.backend.Execute(ctx, req, false)
 	return nil, JSONOutput{JSON: string(data)}, err

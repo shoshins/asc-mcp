@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +35,7 @@ func TestPinnedCLISchema(t *testing.T) {
 	}
 	seen := make(map[string]bool, len(ops))
 	nonJSON := 0
+	specialized := 0
 	for _, op := range ops {
 		if !validTemplate(op.Path) || !isMethod(op.Method) || seen[op.ID()] {
 			t.Fatalf("invalid or duplicate operation: %+v", op)
@@ -41,6 +44,12 @@ func TestPinnedCLISchema(t *testing.T) {
 		if !op.SupportsJSON() {
 			nonJSON++
 		}
+		if op.Adapter() == "specialized_cli" {
+			specialized++
+		}
+	}
+	if specialized != 6 {
+		t.Fatalf("expected six implemented specialized adapters; found %d", specialized)
 	}
 	if nonJSON != 8 {
 		t.Fatalf("expected eight specialized endpoints; found %d", nonJSON)
@@ -60,5 +69,24 @@ func TestPinnedCLISchema(t *testing.T) {
 	if err := json.Unmarshal(data, &details); err != nil || len(details) != 1 || details[0].Path != "/v1/apps" || len(details[0].Parameters) == 0 {
 		t.Fatalf("unexpected schema: %s, %v", data, err)
 	}
-	t.Logf("verified %d indexed operations, including %d requiring specialized adapters", len(ops), nonJSON)
+	// Help is resolved entirely offline; no API calls or real credentials are used.
+	for _, item := range []struct {
+		command []string
+		flag    string
+	}{
+		{[]string{"performance", "metrics", "list"}, "--app"},
+		{[]string{"performance", "metrics", "view"}, "--build-id"},
+		{[]string{"performance", "overview"}, "--app"},
+		{[]string{"performance", "diagnostics", "view"}, "--id"},
+		{[]string{"subscriptions", "offers", "offer-codes", "values"}, "--batch-id"},
+		{[]string{"iap", "offer-codes", "one-time-codes", "values"}, "--one-time-code-id"},
+	} {
+		cmd := exec.CommandContext(ctx, binary, append(item.command, "--help")...)
+		cmd.Env = []string{"HOME=" + t.TempDir(), "ASC_TELEMETRY_DISABLED=1", "DO_NOT_TRACK=1", "ASC_BYPASS_KEYCHAIN=1", "ASC_READ_ONLY=1"}
+		output, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(output), item.flag) {
+			t.Fatalf("released CLI help mismatch for %v: %s, %v", item.command, output, err)
+		}
+	}
+	t.Logf("verified %d indexed operations, %d requiring specialized adapters, and %d implemented CLI help surfaces", len(ops), nonJSON, specialized)
 }

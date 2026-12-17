@@ -2,7 +2,7 @@
 
 A Model Context Protocol server for App Store Connect, backed by the [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI).
 
-**Status:** Development preview. Stdio and OAuth-protected Streamable HTTP transports are implemented and tested with fixtures. Real-provider/client integration, non-JSON operation adapters and release packaging are pending.
+**Status:** Development preview. Stdio and OAuth-protected Streamable HTTP transports are implemented and tested with fixtures. Real-provider/client integration, bounded report downloads and release packaging are pending.
 
 ## Scope
 
@@ -39,7 +39,7 @@ Configure your local MCP client to launch the binary over stdio with these opera
 | `prepare_write` | Preview the exact method, resolved path and JSON body, without calling Apple. |
 | `execute_write` | Consume a single-use, five-minute token for the prepared request. |
 
-The JSON API passthrough supports GET, POST, PATCH and DELETE; it does not cover upstream's non-JSON endpoints, upload workflows or CLI-only operations. Discoverability in the catalog does not guarantee availability for the configured key or JSON transport. The preview is not an Apple dry run: the CLI validates the detailed schema when executing. After an ambiguous failure, inspect the current state before preparing another write.
+The JSON API passthrough supports GET, POST, PATCH and DELETE. Six specialized read endpoints (app/build performance metrics, performance overview, diagnostic logs and subscription/IAP offer-code values) are also supported through fixed CLI adapters. The catalog exposes the selected adapter as `json_api`, `specialized_cli`, or `pending`; `json_supported` continues to describe the upstream raw JSON passthrough. Sales and finance report downloads, upload workflows and other CLI-only operations remain pending. Discoverability in the catalog does not guarantee availability for the configured key or JSON transport. The preview is not an Apple dry run: the CLI validates the detailed schema when executing. After an ambiguous failure, inspect the current state before preparing another write.
 
 ## Remote development preview
 

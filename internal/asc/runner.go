@@ -129,6 +129,23 @@ func verifyExecutable(path, digest string) error {
 // run accepts only arguments constructed by the package's typed operations.
 // It intentionally does not expose arbitrary command execution.
 func (r *Runner) run(ctx context.Context, args []string, body []byte, readOnly bool) (json.RawMessage, error) {
+	data, err := r.runBytes(ctx, args, body, readOnly)
+	if err != nil {
+		return nil, err
+	}
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 {
+		return json.RawMessage("null"), nil
+	}
+	if !json.Valid(data) {
+		return nil, ErrInvalidJSON
+	}
+	return json.RawMessage(data), nil
+}
+
+// runBytes is used for a fixed set of non-JSON adapters; output and execution
+// limits are identical to the JSON path.
+func (r *Runner) runBytes(ctx context.Context, args []string, body []byte, readOnly bool) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
 	defer cancel()
 
@@ -187,14 +204,7 @@ func (r *Runner) run(ctx context.Context, args []string, body []byte, readOnly b
 		}
 		return nil, errors.New("could not execute App Store Connect CLI")
 	}
-	data := bytes.TrimSpace(stdout.buf.Bytes())
-	if len(data) == 0 {
-		return json.RawMessage("null"), nil
-	}
-	if !json.Valid(data) {
-		return nil, ErrInvalidJSON
-	}
-	return json.RawMessage(data), nil
+	return stdout.buf.Bytes(), nil
 }
 
 type boundedBuffer struct {
