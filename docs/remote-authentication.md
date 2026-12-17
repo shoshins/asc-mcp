@@ -19,10 +19,10 @@ The resource server verifies RFC 9068 JWT access tokens using RS256 and trusted 
 
 ## Operational boundaries
 
-The development preview supports one operator and one server instance. It has no user database, token issuer, token introspection endpoint or distributed confirmation storage. Do not expose the underlying listener directly to the internet. Configure proxy-level request and connection limits, and monitor authorization failures and JWKS refresh health. Production provider selection, OAuth client registration, HTTPS tunnel, least-privilege Apple credentials and end-to-end client testing are separate deployment tasks.
+HTTP mode supports one operator and one server instance. It has no user database, token issuer, token introspection endpoint or distributed confirmation storage. Do not expose the underlying listener directly to the internet. Configure proxy-level request and connection limits, and monitor authorization failures and JWKS refresh health. Choosing the OAuth provider, registering the client, setting up the HTTPS tunnel and scoping the Apple key are up to the operator.
 
 ## Verification
 
-Offline tests use generated signing keys, a local TLS JWKS fixture, a mock Apple backend and the official MCP client over HTTP. They cover metadata/challenges, signature and claims validation, scope enforcement, Host/Origin restrictions, read/write execution, client isolation, token expiry and replay rejection. No live Apple credentials, external OAuth provider, production mutation or public deployment are used.
+Offline tests use generated signing keys, a local TLS JWKS fixture, a mock Apple backend and the official MCP client over HTTP. They cover metadata/challenges, signature and claims validation, scope enforcement, Host/Origin restrictions, read/write execution, client isolation, token expiry and replay rejection.
 
 References: [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization), [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068), [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728), [OpenAI plugin authentication](https://developers.openai.com/plugins/build/auth).

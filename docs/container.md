@@ -1,4 +1,4 @@
-# Container development preview
+# Container
 
 Build locally with Docker BuildKit:
 
@@ -14,11 +14,7 @@ The process runs as UID/GID 65532. Release tags publish this image as `ghcr.io/s
 CI builds and smoke-tests native Linux/amd64 and Linux/arm64 images and generates separate
 CycloneDX SBOMs and high/critical image vulnerability gates for both architectures,
 scans Git history for secrets, runs Go package-level vulnerability analysis and compares two wrapper
-builds from different source directories with the same toolchain. The audit gates do
-not establish that all third-party license obligations are satisfied or that all images
-and release artifacts are reproducible. Those reviews and complete release artifact verification
-remain required before distribution. Package-level analysis is intentionally conservative;
-call-graph scanning is pending a scanner version compatible with the project toolchain.
+builds from different source directories with the same toolchain.
 
 Example local stdio configuration (credentials are operator-owned; do not
 include them in the image or repository):

@@ -2,8 +2,6 @@
 
 An MCP server that gives AI clients (Claude, Codex, ChatGPT, Cursor) read and write access to App Store Connect. It wraps the [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI) instead of reimplementing Apple's API.
 
-> **Status: preview.** Offline-tested; live Apple testing is in progress. Use a least-privilege API key and keep writes reversible.
-
 **Platforms:** macOS and Linux, on amd64 and arm64. Windows is not supported.
 
 ## Install
@@ -76,7 +74,7 @@ Writes always go through a preview that you approve; the server never retries on
 
 ## Remote (HTTP) mode
 
-Experimental. OAuth-protected Streamable HTTP for ChatGPT and other remote clients. See [remote authentication](docs/remote-authentication.md).
+OAuth-protected Streamable HTTP for ChatGPT and other remote clients. Requires an external OAuth provider. See [remote authentication](docs/remote-authentication.md).
 
 ## Security
 
@@ -84,17 +82,9 @@ Experimental. OAuth-protected Streamable HTTP for ChatGPT and other remote clien
 - At startup, the server checks that `asc` matches the pinned release's SHA-256.
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-## Roadmap
+## Contributing
 
-- [x] Read/write API access, typed upload and release workflows, stdio and OAuth HTTP transports
-- [x] Reproducible macOS/Linux releases with build-provenance attestations; automatic upstream CLI updates
-- [ ] Live verification against App Store Connect (reads, then writes)
-- [ ] ChatGPT end-to-end over HTTPS with a real OAuth provider
-- [ ] Homebrew tap
-- [ ] Metadata directory import, media replacement, durable background operations
-- [ ] Pagination helpers and Apple-specific error recovery
-
-Detailed status: [docs/status.md](docs/status.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

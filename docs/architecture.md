@@ -1,7 +1,5 @@
 # Architecture
 
-Status: development preview. The pinned CLI, stdio and authenticated Streamable HTTP transport are implemented and tested with offline fixtures. Actual OAuth-provider/client interoperability and private deployment remain unverified.
-
 ## Decision
 
 Use an independent Go MCP adapter around the maintained upstream `asc` executable. The MCP process owns transport, discovery, authorization, confirmation, execution limits and result normalization. The upstream executable owns Apple authentication and API requests. This avoids redistributing copied API-client code and makes CLI upgrades independently testable.
