@@ -62,11 +62,14 @@ func New(ctx context.Context, backend Backend) (*mcp.Server, error) {
 	}
 	slices.Sort(s.sorted)
 	server := mcp.NewServer(&mcp.Implementation{Name: "asc-cli-mcp", Version: "0.1.0-dev"}, nil)
-	mcp.AddTool(server, &mcp.Tool{Name: "search_operations", Description: "Search the pinned ASC API catalog by resource name or method. Returns exact operation IDs and paginated results."}, s.search)
-	mcp.AddTool(server, &mcp.Tool{Name: "describe_operation", Description: "Inspect the query parameters, request attributes and relationships for an exact operation ID before calling it."}, s.describe)
-	mcp.AddTool(server, &mcp.Tool{Name: "read_operation", Description: "Execute a catalog GET operation. Returns a single JSON response; use documented cursor parameters for further pages."}, s.read)
-	mcp.AddTool(server, &mcp.Tool{Name: "prepare_write", Description: "Prepare a POST, PATCH or DELETE. Returns the exact proposed request and a short-lived single-use token. Does not send a request to Apple. Present the complete preview for user approval before executing."}, s.prepare)
-	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if Apple returns an error. Never retry automatically."}, s.execute)
+	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
+	destructive := true
+	write := &mcp.ToolAnnotations{DestructiveHint: &destructive}
+	mcp.AddTool(server, &mcp.Tool{Name: "search_operations", Annotations: readOnly, Description: "Search the pinned ASC API catalog by resource name or method. Returns exact operation IDs and paginated results."}, s.search)
+	mcp.AddTool(server, &mcp.Tool{Name: "describe_operation", Annotations: readOnly, Description: "Inspect the query parameters, request attributes and relationships for an exact operation ID before calling it."}, s.describe)
+	mcp.AddTool(server, &mcp.Tool{Name: "read_operation", Annotations: readOnly, Description: "Execute a catalog GET operation. Returns a single JSON response; use documented cursor parameters for further pages."}, s.read)
+	mcp.AddTool(server, &mcp.Tool{Name: "prepare_write", Annotations: readOnly, Description: "Prepare a POST, PATCH or DELETE. Returns the exact proposed request and a short-lived single-use token. Does not send a request to Apple. Present the complete preview for user approval before executing."}, s.prepare)
+	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Annotations: write, Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if Apple returns an error. Never retry automatically."}, s.execute)
 	return server, nil
 }
 
@@ -75,14 +78,22 @@ type SearchInput struct {
 	Offset int `json:"offset,omitempty" jsonschema:"Zero-based result offset; page size is 50"`
 }
 
+type CatalogEntry struct {
+	OperationID string `json:"operation_id"`
+	Method string `json:"method"`
+	Path string `json:"path"`
+	ResponseSchema string `json:"response_schema,omitempty"`
+	JSONSupported bool `json:"json_supported"`
+}
+
 type SearchOutput struct {
-	Operations []asc.Operation `json:"operations"`
+	Operations []CatalogEntry `json:"operations"`
 	Total int `json:"total"`
 	NextOffset int `json:"next_offset,omitempty"`
 }
 
 func (s *service) search(_ context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
-	out := SearchOutput{Operations: []asc.Operation{}}
+	out := SearchOutput{Operations: []CatalogEntry{}}
 	if in.Offset < 0 || len(in.Query) > 256 {
 		return nil, out, errors.New("invalid search parameters")
 	}
@@ -92,7 +103,8 @@ func (s *service) search(_ context.Context, _ *mcp.CallToolRequest, in SearchInp
 			continue
 		}
 		if out.Total >= in.Offset && len(out.Operations) < pageSize {
-			out.Operations = append(out.Operations, s.operations[id])
+			op := s.operations[id]
+			out.Operations = append(out.Operations, CatalogEntry{OperationID: id, Method: op.Method, Path: op.Path, ResponseSchema: op.ResponseSchema, JSONSupported: op.SupportsJSON()})
 		}
 		out.Total++
 	}
@@ -151,6 +163,9 @@ func (s *service) read(ctx context.Context, _ *mcp.CallToolRequest, in RequestIn
 	}
 	if req.Operation.Method != "GET" {
 		return nil, JSONOutput{}, errors.New("read_operation accepts only GET")
+	}
+	if !req.Operation.SupportsJSON() {
+		return nil, JSONOutput{}, errors.New("this endpoint requires a specialized non-JSON adapter")
 	}
 	data, err := s.backend.Execute(ctx, req, false)
 	return nil, JSONOutput{JSON: string(data)}, err

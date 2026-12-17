@@ -25,6 +25,24 @@ type Operation struct {
 
 func (o Operation) ID() string { return o.Method + " " + o.Path }
 
+// SupportsJSON identifies operations supported by asc api in the pinned
+// release. These eight GET endpoints require specialized CLI commands.
+func (o Operation) SupportsJSON() bool {
+	if o.Method != "GET" {
+		return true
+	}
+	switch o.Path {
+	case "/v1/salesReports", "/v1/financeReports",
+		"/v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values",
+		"/v1/inAppPurchaseOfferCodeOneTimeUseCodes/{id}/values",
+		"/v1/apps/{id}/perfPowerMetrics", "/v1/builds/{id}/perfPowerMetrics",
+		"/v1/diagnosticSignatures/{id}/logs", "/v1/apps/{id}/performanceOverviews":
+		return false
+	default:
+		return true
+	}
+}
+
 func isMethod(method string) bool {
 	switch method {
 	case "GET", "POST", "PATCH", "DELETE":

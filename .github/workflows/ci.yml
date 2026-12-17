@@ -20,10 +20,35 @@ jobs:
       - name: Resolve dependencies
         run: |
           go mod tidy
-          cat go.mod go.sum
+          git diff --exit-code -- go.mod go.sum
+      - name: Format preview
+        run: |
+          for f in $(git ls-files '*.go'); do
+            if [ -n "$(gofmt -l "$f")" ]; then
+              echo "BEGIN_FORMATTED_FILE $f"
+              gofmt "$f"
+              echo "END_FORMATTED_FILE $f"
+            fi
+          done
       - name: Vet
         run: go vet ./...
       - name: Build
         run: go build ./cmd/asc-cli-mcp
       - name: Test
         run: go test -race -count=1 -timeout=60s ./...
+      - name: Verify released CLI schema
+        shell: bash
+        run: |
+          case "$(uname -s)/$(uname -m)" in
+            Linux/x86_64) asset=linux_amd64 ;;
+            Linux/aarch64) asset=linux_arm64 ;;
+            Darwin/x86_64) asset=macOS_amd64 ;;
+            Darwin/arm64) asset=macOS_arm64 ;;
+            *) exit 1 ;;
+          esac
+          curl --fail --silent --show-error --location --retry 2 \
+            "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.19.2/asc_7.19.2_${asset}" \
+            --output "$RUNNER_TEMP/asc"
+          chmod 500 "$RUNNER_TEMP/asc"
+          ASC_TEST_CLI_PATH="$RUNNER_TEMP/asc" go test -v -run '^TestPinnedCLISchema
+ ./internal/asc
