@@ -187,7 +187,7 @@ func (r *Runner) run(ctx context.Context, args []string, body []byte, readOnly b
 		}
 		return nil, errors.New("could not execute App Store Connect CLI")
 	}
-	data := bytes.TrimSpace(stdout.Bytes())
+	data := bytes.TrimSpace(stdout.buf.Bytes())
 	if len(data) == 0 {
 		return json.RawMessage("null"), nil
 	}
@@ -198,15 +198,15 @@ func (r *Runner) run(ctx context.Context, args []string, body []byte, readOnly b
 }
 
 type boundedBuffer struct {
-	bytes.Buffer
+	buf      bytes.Buffer
 	limit    int
 	exceeded bool
 }
 
 func (b *boundedBuffer) Write(p []byte) (int, error) {
-	if len(p) > b.limit-b.Len() {
+	if len(p) > b.limit-b.buf.Len() {
 		b.exceeded = true
 		return 0, ErrOutputLimit
 	}
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
 }
