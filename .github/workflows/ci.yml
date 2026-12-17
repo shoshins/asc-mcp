@@ -50,5 +50,4 @@ jobs:
             "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.19.2/asc_7.19.2_${asset}" \
             --output "$RUNNER_TEMP/asc"
           chmod 500 "$RUNNER_TEMP/asc"
-          ASC_TEST_CLI_PATH="$RUNNER_TEMP/asc" go test -v -run '^TestPinnedCLISchema
- ./internal/asc
+          ASC_TEST_CLI_PATH="$RUNNER_TEMP/asc" go test -v -run '^TestPinnedCLISchema$' ./internal/asc
