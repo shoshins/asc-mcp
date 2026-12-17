@@ -24,7 +24,7 @@
 1. Configure a compatible real OAuth provider/client and validate its end-to-end authorization flow over a private HTTPS tunnel before any production use.
 2. Metadata-directory release staging and durable checkpoint recovery, explicit media replacement workflows, other CLI-only capabilities, large-transfer acceptance and durable background operation status.
 3. Further Apple-specific error classification, durable reconciliation, explicit response pagination and operation coverage review against the pinned release.
-4. Verify the hardened container on supported architectures; verify full release reproducibility, review third-party license obligations (including the upstream CLI's transitive dependencies), evaluate all audit gates, restore compatible Go call-graph vulnerability analysis and generate per-platform SBOMs; client integration documentation.
+4. Verify the hardened container on supported architectures; verify full release reproducibility, review third-party license obligations (including the upstream CLI's transitive dependencies), triage the reported module-level vulnerability (outside the imported package result), restore compatible Go call-graph vulnerability analysis and generate per-platform SBOMs; client integration documentation.
 5. Authorized staging verification and release review. Never use production mutations as automated tests.
 
 The server remains a private development preview. Deployment configuration and credentials do not belong in this repository.

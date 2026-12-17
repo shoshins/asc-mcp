@@ -93,7 +93,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
-          "$RUNNER_TEMP/govulncheck" -scan package ./...
+          "$RUNNER_TEMP/govulncheck" -scan package -show verbose ./...
       - name: Verify reproducible wrapper executable
         if: ${{ !cancelled() }}
         shell: bash
