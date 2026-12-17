@@ -17,7 +17,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Resolve dependencies
+        run: |
+          go mod tidy
+          cat go.mod go.sum
       - name: Vet
         run: go vet ./...
+      - name: Build
+        run: go build ./cmd/asc-cli-mcp
       - name: Test
         run: go test -race -count=1 -timeout=60s ./...
