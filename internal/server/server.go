@@ -31,6 +31,7 @@ type Backend interface {
 
 type pendingWrite struct {
 	request   asc.Request
+	workflow  *asc.WorkflowPlan
 	expires   time.Time
 	principal string
 }
@@ -38,6 +39,7 @@ type pendingWrite struct {
 type service struct {
 	metadataURL string
 	backend     Backend
+	workflows   workflowBackend
 	operations  map[string]asc.Operation
 	sorted      []string
 	mu          sync.Mutex
@@ -76,6 +78,7 @@ func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.S
 		s.sorted = append(s.sorted, op.ID())
 	}
 	slices.Sort(s.sorted)
+	s.workflows, _ = backend.(workflowBackend)
 	server := mcp.NewServer(&mcp.Implementation{Name: "asc-cli-mcp", Version: "0.1.0-dev"}, nil)
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	destructive := true
@@ -85,6 +88,11 @@ func newServer(ctx context.Context, backend Backend, metadataURL string) (*mcp.S
 	mcp.AddTool(server, &mcp.Tool{Name: "read_operation", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Execute a catalog GET operation through the JSON API or a supported specialized CLI adapter. Returns one JSON response; use documented cursor parameters for further pages."}, s.read)
 	mcp.AddTool(server, &mcp.Tool{Name: "prepare_write", Meta: s.securityMeta(true), Annotations: readOnly, Description: "Prepare a POST, PATCH or DELETE. Returns the exact proposed request and a short-lived single-use token. Does not send a request to Apple. Present the complete preview for user approval before executing."}, s.prepare)
 	mcp.AddTool(server, &mcp.Tool{Name: "execute_write", Meta: s.securityMeta(true), Annotations: write, Description: "Execute a previously prepared write only after explicit user approval of its exact preview. The token expires after five minutes and is consumed even if Apple returns an error. Never retry automatically."}, s.execute)
+	if s.workflows != nil {
+		mcp.AddTool(server, &mcp.Tool{Name: "artifact_namespace", Meta: s.securityMeta(false), Annotations: readOnly, Description: "Return the caller-specific operator staging namespace, if enabled. Never returns a filesystem path."}, s.artifactNamespace)
+		mcp.AddTool(server, &mcp.Tool{Name: "prepare_workflow", Meta: s.securityMeta(true), Annotations: readOnly, Description: "Preview a typed media upload or review submission without calling Apple. Verify the target, artifact digest and effects; obtain explicit human approval before executing."}, s.prepareWorkflow)
+		mcp.AddTool(server, &mcp.Tool{Name: "execute_workflow", Meta: s.securityMeta(true), Annotations: write, Description: "Execute an explicitly approved workflow once. If the outcome is uncertain, use the reconciliation reads; never retry automatically."}, s.executeWorkflow)
+	}
 	return server, nil
 }
 
@@ -272,25 +280,49 @@ func (s *service) prepare(_ context.Context, call *mcp.CallToolRequest, in Reque
 	if err != nil {
 		return nil, Preview{}, err
 	}
+	token, expires, err := s.remember(principal, pendingWrite{request: req})
+	if err != nil {
+		return nil, Preview{}, err
+	}
+	return nil, Preview{Method: req.Operation.Method, Path: path, Body: req.Body, ConfirmationToken: token, ExpiresAt: expires.UTC().Format(time.RFC3339)}, nil
+}
+
+func (s *service) remember(principal string, p pendingWrite) (string, time.Time, error) {
 	var tokenBytes [32]byte
 	if _, err := rand.Read(tokenBytes[:]); err != nil {
-		return nil, Preview{}, errors.New("cannot generate confirmation token")
+		return "", time.Time{}, errors.New("cannot generate confirmation token")
 	}
 	token := hex.EncodeToString(tokenBytes[:])
 	now := time.Now()
-	expires := now.Add(confirmationTTL)
+	p.expires = now.Add(confirmationTTL)
+	p.principal = principal
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for key, p := range s.pending {
-		if !now.Before(p.expires) {
+	for key, old := range s.pending {
+		if !now.Before(old.expires) {
 			delete(s.pending, key)
 		}
 	}
 	if len(s.pending) >= maxPending {
-		return nil, Preview{}, errors.New("too many pending writes; wait for expiration")
+		return "", time.Time{}, errors.New("too many pending writes; wait for expiration")
 	}
-	s.pending[token] = pendingWrite{request: req, expires: expires, principal: principal}
-	return nil, Preview{Method: req.Operation.Method, Path: path, Body: req.Body, ConfirmationToken: token, ExpiresAt: expires.UTC().Format(time.RFC3339)}, nil
+	s.pending[token] = p
+	return token, p.expires, nil
+}
+
+func (s *service) consume(token, principal string, workflow bool) (pendingWrite, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.pending[token]
+	now := time.Now()
+	valid := ok && p.principal == principal && now.Before(p.expires) && (p.workflow != nil) == workflow
+	if valid || (ok && !now.Before(p.expires)) {
+		delete(s.pending, token)
+	}
+	if !valid {
+		return pendingWrite{}, errors.New("confirmation token is invalid, expired or already consumed")
+	}
+	return p, nil
 }
 
 type ExecuteInput struct {
@@ -302,15 +334,9 @@ func (s *service) execute(ctx context.Context, call *mcp.CallToolRequest, in Exe
 	if denied != nil {
 		return denied, JSONOutput{}, nil
 	}
-	s.mu.Lock()
-	p, ok := s.pending[in.ConfirmationToken]
-	valid := ok && p.principal == principal && time.Now().Before(p.expires)
-	if valid || (ok && !time.Now().Before(p.expires)) {
-		delete(s.pending, in.ConfirmationToken)
-	}
-	s.mu.Unlock()
-	if !valid {
-		return nil, JSONOutput{}, errors.New("confirmation token is invalid, expired or already consumed")
+	p, err := s.consume(in.ConfirmationToken, principal, false)
+	if err != nil {
+		return nil, JSONOutput{}, err
 	}
 	data, err := s.backend.Execute(ctx, p.request, true)
 	return nil, JSONOutput{JSON: string(data)}, err

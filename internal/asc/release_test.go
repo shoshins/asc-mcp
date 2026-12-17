@@ -86,11 +86,28 @@ func TestPinnedCLISchema(t *testing.T) {
 			}
 		}
 	}
+	for _, id := range []string{
+		"GET /v1/appStoreVersionLocalizations/{id}/appScreenshotSets",
+		"GET /v1/appStoreVersionLocalizations/{id}/appPreviewSets",
+		"GET /v2/inAppPurchases/{id}/appStoreReviewScreenshot",
+		"GET /v1/subscriptions/{id}/appStoreReviewScreenshot",
+		"GET /v1/appStoreVersions/{id}",
+		"GET /v1/apps/{id}/reviewSubmissions",
+	} {
+		if !seen[id] {
+			t.Fatalf("missing reconciliation operation: %s", id)
+		}
+	}
 	// Help is resolved entirely offline; no API calls or real credentials are used.
 	for _, item := range []struct {
 		command []string
 		flag    string
 	}{
+		{[]string{"screenshots", "upload"}, "--no-wait"},
+		{[]string{"video-previews", "upload"}, "--no-wait"},
+		{[]string{"iap", "review-screenshots", "create"}, "--file"},
+		{[]string{"subscriptions", "review-screenshots", "create"}, "--file"},
+		{[]string{"review", "submit"}, "--build-id"},
 		{[]string{"analytics", "sales"}, "--output-format"},
 		{[]string{"finance", "reports"}, "--output-format"},
 		{[]string{"performance", "metrics", "list"}, "--app"},

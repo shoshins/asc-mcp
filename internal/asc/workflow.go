@@ -1,0 +1,164 @@
+package asc
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var (
+	exactIDPattern = regexp.MustCompile(`^([0-9]{1,20}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
+	devicePattern  = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+)
+
+type WorkflowRequest struct {
+	Kind       string `json:"kind" jsonschema:"screenshot, video_preview, iap_review_screenshot, subscription_review_screenshot, or submit_review"`
+	TargetID   string `json:"target_id" jsonschema:"Exact version localization, IAP, subscription or App Store version ID"`
+	ArtifactID string `json:"artifact_id,omitempty" jsonschema:"Operator-staged SHA-256.ext artifact ID for media workflows"`
+	DeviceType string `json:"device_type,omitempty" jsonschema:"Apple device/display enum for screenshot or video_preview"`
+	AppID      string `json:"app_id,omitempty" jsonschema:"Numeric app ID for submit_review"`
+	BuildID    string `json:"build_id,omitempty" jsonschema:"Existing build ID for submit_review"`
+	Platform   string `json:"platform,omitempty" jsonschema:"IOS, MAC_OS, TV_OS or VISION_OS for submit_review"`
+}
+
+type WorkflowRead struct {
+	OperationID string   `json:"operation_id"`
+	IDs         []string `json:"ids"`
+}
+
+type WorkflowPlan struct {
+	Request   WorkflowRequest `json:"request"`
+	Artifact  *ArtifactInfo   `json:"artifact,omitempty"`
+	Effects   []string        `json:"effects"`
+	Reconcile []WorkflowRead  `json:"reconcile"`
+}
+
+func workflowCommand(req WorkflowRequest, mediaPath string) ([]string, WorkflowPlan, error) {
+	plan := WorkflowPlan{Request: req}
+	invalid := errors.New("invalid or unsupported workflow parameters")
+	if !exactIDPattern.MatchString(req.TargetID) {
+		return nil, plan, invalid
+	}
+	// No replacement, deletion, fan-out, implicit target or retry flags.
+	if req.Kind == "submit_review" {
+		if req.ArtifactID != "" || req.DeviceType != "" || !exactIDPattern.MatchString(req.AppID) ||
+			strings.Contains(req.AppID, "-") || !exactIDPattern.MatchString(req.BuildID) {
+			return nil, plan, invalid
+		}
+		switch req.Platform {
+		case "IOS", "MAC_OS", "TV_OS", "VISION_OS":
+		default:
+			return nil, plan, invalid
+		}
+		plan.Effects = []string{"Verify the app, version and build", "Attach the specified existing build if needed", "Create or update the review submission and submit the version for App Review"}
+		plan.Reconcile = []WorkflowRead{{"GET /v1/appStoreVersions/{id}", []string{req.TargetID}}, {"GET /v1/apps/{id}/reviewSubmissions", []string{req.AppID}}}
+		return []string{"review", "submit", "--app", req.AppID, "--version-id", req.TargetID, "--build-id", req.BuildID, "--platform", req.Platform, "--confirm", "--output", "json"}, plan, nil
+	}
+	if req.AppID != "" || req.BuildID != "" || req.Platform != "" || !artifactIDPattern.MatchString(req.ArtifactID) {
+		return nil, plan, invalid
+	}
+	isVideo := filepath.Ext(req.ArtifactID) == ".mp4"
+	var command []string
+	switch req.Kind {
+	case "screenshot", "video_preview":
+		if !devicePattern.MatchString(req.DeviceType) || isVideo != (req.Kind == "video_preview") {
+			return nil, plan, invalid
+		}
+		resource, group := "appScreenshotSets", "screenshots"
+		if isVideo {
+			resource, group = "appPreviewSets", "video-previews"
+		}
+		plan.Effects = []string{"Resolve or create the selected device media set in the specified localization", "Append one staged asset and commit its upload; Apple processing may continue asynchronously"}
+		plan.Reconcile = []WorkflowRead{{"GET /v1/appStoreVersionLocalizations/{id}/" + resource, []string{req.TargetID}}}
+		command = []string{group, "upload", "--version-localization", req.TargetID, "--path", mediaPath, "--device-type", req.DeviceType, "--no-wait"}
+	case "iap_review_screenshot", "subscription_review_screenshot":
+		if req.DeviceType != "" || isVideo {
+			return nil, plan, invalid
+		}
+		group, flag, path := "iap", "--iap-id", "/v2/inAppPurchases"
+		if req.Kind == "subscription_review_screenshot" {
+			group, flag, path = "subscriptions", "--subscription-id", "/v1/subscriptions"
+		}
+		plan.Effects = []string{"Create a review screenshot for the specified purchase or subscription", "Upload and commit the staged image; do not replace any existing completed screenshot"}
+		plan.Reconcile = []WorkflowRead{{"GET " + path + "/{id}/appStoreReviewScreenshot", []string{req.TargetID}}}
+		command = []string{group, "review-screenshots", "create", flag, req.TargetID, "--file", mediaPath}
+	default:
+		return nil, plan, invalid
+	}
+	return append(command, "--output", "json"), plan, nil
+}
+
+// PrepareWorkflow verifies exact targets and artifact bytes without contacting Apple.
+func (r *Runner) PrepareWorkflow(ctx context.Context, principal string, req WorkflowRequest) (WorkflowPlan, error) {
+	_, plan, err := workflowCommand(req, "")
+	if err != nil || req.ArtifactID == "" {
+		return plan, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
+	defer cancel()
+	select {
+	case r.slots <- struct{}{}:
+		defer func() { <-r.slots }()
+	case <-ctx.Done():
+		return WorkflowPlan{}, ctx.Err()
+	}
+	info, err := r.inspectArtifact(ctx, principal, req.ArtifactID, nil)
+	if err != nil {
+		return WorkflowPlan{}, err
+	}
+	plan.Artifact = &info
+	return plan, nil
+}
+
+// ExecuteWorkflow uses only the checked, private snapshot, not a caller path.
+func (r *Runner) ExecuteWorkflow(ctx context.Context, principal string, plan WorkflowPlan, confirmed bool) (json.RawMessage, error) {
+	if !confirmed {
+		return nil, ErrUnconfirmed
+	}
+	args, _, err := workflowCommand(plan.Request, "")
+	if err != nil {
+		return nil, err
+	}
+	if plan.Request.ArtifactID == "" {
+		if plan.Artifact != nil {
+			return nil, errArtifact
+		}
+		return r.run(ctx, args, nil, false)
+	}
+	if plan.Artifact == nil || plan.Artifact.ID != plan.Request.ArtifactID {
+		return nil, errArtifact
+	}
+	prepare := func(ctx context.Context, home string) ([]string, error) {
+		expires, err := time.Parse(time.RFC3339Nano, plan.Artifact.ExpiresAt)
+		if err != nil || !time.Now().Before(expires) {
+			return nil, errArtifact
+		}
+		path := filepath.Join(home, plan.Artifact.ID)
+		dest, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return nil, errArtifact
+		}
+		info, readErr := r.inspectArtifact(ctx, principal, plan.Artifact.ID, dest)
+		closeErr := dest.Close()
+		if readErr != nil || closeErr != nil || info != *plan.Artifact {
+			return nil, errArtifact
+		}
+		args, _, err := workflowCommand(plan.Request, path)
+		return args, err
+	}
+	data, err := r.runPrepared(ctx, nil, nil, false, false, prepare)
+	if err != nil {
+		return nil, err
+	}
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 || !json.Valid(data) {
+		return nil, ErrInvalidJSON
+	}
+	return data, nil
+}

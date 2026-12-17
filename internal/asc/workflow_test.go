@@ -1,0 +1,156 @@
+package asc
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const workflowFixtureID = "12345678-1234-1234-1234-123456789abc"
+
+var pngFixture = []byte("\x89PNG\r\n\x1a\nfixture")
+
+func stageFixture(t *testing.T, root, principal, ext string, data []byte) (string, string) {
+	t.Helper()
+	dir := filepath.Join(root, principal)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(data)
+	id := hex.EncodeToString(digest[:]) + "." + ext
+	path := filepath.Join(dir, id)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return id, path
+}
+
+func TestWorkflowCommands(t *testing.T) {
+	imageID := strings.Repeat("a", 64) + ".png"
+	videoID := strings.Repeat("b", 64) + ".mp4"
+	for _, item := range []struct {
+		req  WorkflowRequest
+		want string
+	}{
+		{WorkflowRequest{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: imageID, DeviceType: "IPHONE_65"}, "screenshots upload --version-localization " + workflowFixtureID + " --path fixture --device-type IPHONE_65 --no-wait --output json"},
+		{WorkflowRequest{Kind: "video_preview", TargetID: workflowFixtureID, ArtifactID: videoID, DeviceType: "IPHONE_65"}, "video-previews upload --version-localization " + workflowFixtureID + " --path fixture --device-type IPHONE_65 --no-wait --output json"},
+		{WorkflowRequest{Kind: "iap_review_screenshot", TargetID: "123", ArtifactID: imageID}, "iap review-screenshots create --iap-id 123 --file fixture --output json"},
+		{WorkflowRequest{Kind: "subscription_review_screenshot", TargetID: "123", ArtifactID: imageID}, "subscriptions review-screenshots create --subscription-id 123 --file fixture --output json"},
+		{WorkflowRequest{Kind: "submit_review", TargetID: workflowFixtureID, AppID: "123", BuildID: workflowFixtureID, Platform: "IOS"}, "review submit --app 123 --version-id " + workflowFixtureID + " --build-id " + workflowFixtureID + " --platform IOS --confirm --output json"},
+	} {
+		args, p, err := workflowCommand(item.req, "fixture")
+		if err != nil || strings.Join(args, " ") != item.want || len(p.Reconcile) == 0 || len(p.Effects) == 0 {
+			t.Fatalf("incorrect workflow: %v, %v", args, err)
+		}
+	}
+	for _, req := range []WorkflowRequest{
+		{Kind: "screenshot", TargetID: "../../key", ArtifactID: imageID, DeviceType: "IPHONE_65"},
+		{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: "../secret.png", DeviceType: "IPHONE_65"},
+		{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: imageID, DeviceType: "--replace"},
+		{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: videoID, DeviceType: "IPHONE_65"},
+		{Kind: "submit_review", TargetID: workflowFixtureID, AppID: "bundle.id", BuildID: workflowFixtureID, Platform: "IOS"},
+	} {
+		if _, _, err := workflowCommand(req, "fixture"); err == nil {
+			t.Fatalf("invalid workflow accepted: %+v", req)
+		}
+	}
+}
+
+func TestArtifactBoundary(t *testing.T) {
+	root := t.TempDir()
+	principal := strings.Repeat("a", 64)
+	id, path := stageFixture(t, root, principal, "png", pngFixture)
+	r := fakeRunner(t, "exit 99", func(c *Config) { c.ArtifactDir = root })
+	req := WorkflowRequest{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: id, DeviceType: "IPHONE_65"}
+	ctx := context.Background()
+	plan, err := r.PrepareWorkflow(ctx, principal, req)
+	if err != nil || plan.Artifact == nil || plan.Artifact.ID != id || plan.Artifact.SizeBytes != int64(len(pngFixture)) {
+		t.Fatalf("unexpected preview: %+v, %v", plan, err)
+	}
+	if _, err := r.PrepareWorkflow(ctx, strings.Repeat("b", 64), req); !errors.Is(err, errArtifact) {
+		t.Fatalf("cross-principal access accepted: %v", err)
+	}
+	if _, err := r.ExecuteWorkflow(ctx, principal, plan, false); !errors.Is(err, ErrUnconfirmed) {
+		t.Fatalf("unconfirmed upload accepted: %v", err)
+	}
+	if err := os.WriteFile(path, append(append([]byte{}, pngFixture...), 'x'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ExecuteWorkflow(ctx, principal, plan, true); !errors.Is(err, errArtifact) {
+		t.Fatalf("changed artifact reached CLI: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.png")
+	if err := os.WriteFile(outside, pngFixture, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.PrepareWorkflow(ctx, principal, req); !errors.Is(err, errArtifact) {
+		t.Fatalf("symbolic link accepted: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(outside, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.PrepareWorkflow(ctx, principal, req); !errors.Is(err, errArtifact) {
+		t.Fatalf("hard link accepted: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	_, path = stageFixture(t, root, principal, "png", pngFixture)
+	old := time.Now().Add(-artifactTTL - time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.PrepareWorkflow(ctx, principal, req); !errors.Is(err, errArtifact) {
+		t.Fatalf("expired artifact accepted: %v", err)
+	}
+	bad, _ := stageFixture(t, root, principal, "png", []byte("not a PNG"))
+	req.ArtifactID = bad
+	if _, err := r.PrepareWorkflow(ctx, principal, req); !errors.Is(err, errArtifact) {
+		t.Fatalf("wrong media type accepted: %v", err)
+	}
+	big, bigPath := stageFixture(t, root, principal, "png", []byte("oversized"))
+	if err := os.Truncate(bigPath, maxImageBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	req.ArtifactID = big
+	if _, err := r.PrepareWorkflow(ctx, principal, req); !errors.Is(err, errArtifact) {
+		t.Fatalf("oversized artifact accepted: %v", err)
+	}
+}
+
+func TestWorkflowUploadSnapshot(t *testing.T) {
+	root := t.TempDir()
+	id, original := stageFixture(t, root, "local", "png", pngFixture)
+	r := fakeRunner(t, `[ "$1" = screenshots ] && [ "$2" = upload ] || exit 10
+[ "$5" = --path ] && [ -f "$6" ] || exit 11
+[ "$6" = "$HOME/${6##*/}" ] && [ "${6##*/}" = `+id+` ] || exit 12
+[ "$9" = --no-wait ] && [ "$#" = 11 ] && [ -z "$ASC_READ_ONLY" ] && [ -z "$ASC_ARTIFACT_DIR" ] || exit 13
+printf '{"filePath":"%s","state":"UPLOADED"}' "$6"`, func(c *Config) { c.ArtifactDir = root })
+	ctx := context.Background()
+	plan, err := r.PrepareWorkflow(ctx, "local", WorkflowRequest{Kind: "screenshot", TargetID: workflowFixtureID, ArtifactID: id, DeviceType: "IPHONE_65"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.ExecuteWorkflow(ctx, "local", plan, true)
+	if err != nil || string(got) != `{"filePath":"[workspace]/`+id+`","state":"UPLOADED"}` {
+		t.Fatalf("unexpected workflow output: %s, %v", got, err)
+	}
+	if _, err := os.Stat(original); err != nil {
+		t.Fatal("operator artifact was removed")
+	}
+}

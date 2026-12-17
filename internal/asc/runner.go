@@ -16,6 +16,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Version is the reviewed upstream CLI release.
@@ -45,6 +47,7 @@ type Config struct {
 	KeyID          string
 	IssuerID       string
 	PrivateKeyPath string
+	ArtifactDir    string
 	Timeout        time.Duration
 	MaxOutputBytes int
 	MaxConcurrent  int
@@ -77,6 +80,16 @@ func New(config Config) (*Runner, error) {
 func newRunner(config Config, digest string) (*Runner, error) {
 	if !filepath.IsAbs(config.Executable) || !filepath.IsAbs(config.PrivateKeyPath) {
 		return nil, errors.New("executable and key paths must be absolute")
+	}
+	if config.ArtifactDir != "" {
+		if !filepath.IsAbs(config.ArtifactDir) {
+			return nil, errors.New("artifact directory must be absolute")
+		}
+		fd, err := openPrivateDirectory(unix.AT_FDCWD, config.ArtifactDir)
+		if err != nil {
+			return nil, errors.New("artifact directory must be private and owned by the server UID")
+		}
+		_ = unix.Close(fd)
 	}
 	if !keyIDPattern.MatchString(config.KeyID) || !issuerIDPattern.MatchString(config.IssuerID) {
 		return nil, errors.New("invalid team API key configuration")
@@ -150,6 +163,10 @@ func (r *Runner) runBytes(ctx context.Context, args []string, body []byte, readO
 }
 
 func (r *Runner) runInWorkspace(ctx context.Context, args []string, body []byte, readOnly, report bool) ([]byte, error) {
+	return r.runPrepared(ctx, args, body, readOnly, report, nil)
+}
+
+func (r *Runner) runPrepared(ctx context.Context, args []string, body []byte, readOnly, report bool, prepare func(context.Context, string) ([]string, error)) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
 	defer cancel()
 
@@ -165,6 +182,12 @@ func (r *Runner) runInWorkspace(ctx context.Context, args []string, body []byte,
 		return nil, errors.New("cannot create isolated CLI directory")
 	}
 	defer os.RemoveAll(home)
+	if prepare != nil {
+		args, err = prepare(ctx, home)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	executable := r.config.Executable
 	if report {
@@ -221,6 +244,11 @@ func (r *Runner) runInWorkspace(ctx context.Context, args []string, body []byte,
 	}
 	if report {
 		return normalizeReport(home, r.config.MaxOutputBytes)
+	}
+	if prepare != nil {
+		// Strip private workspace paths echoed in upload results.
+		quoted, _ := json.Marshal(home)
+		return bytes.ReplaceAll(stdout.buf.Bytes(), quoted[1:len(quoted)-1], []byte("[workspace]")), nil
 	}
 	return stdout.buf.Bytes(), nil
 }

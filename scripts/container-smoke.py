@@ -59,6 +59,7 @@ def main():
             tools = request(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
             assert {tool["name"] for tool in tools["tools"]} >= {
                 "search_operations", "describe_operation", "read_operation",
+                "artifact_namespace", "prepare_workflow", "execute_workflow",
                 "prepare_write", "execute_write",
             }
             result = request(proc, {

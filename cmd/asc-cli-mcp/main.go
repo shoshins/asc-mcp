@@ -30,6 +30,7 @@ func main() {
 		KeyID:          os.Getenv("ASC_KEY_ID"),
 		IssuerID:       os.Getenv("ASC_ISSUER_ID"),
 		PrivateKeyPath: os.Getenv("ASC_PRIVATE_KEY_PATH"),
+		ArtifactDir:    os.Getenv("ASC_ARTIFACT_DIR"),
 	})
 	if err != nil {
 		log.Fatal(err)
