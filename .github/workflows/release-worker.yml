@@ -11,7 +11,24 @@ on:
 permissions:
   contents: read
 jobs:
+  on-main:
+    name: Check tag is on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fail unless the tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on main; refusing to release." >&2
+            exit 1
+          fi
   ci:
+    needs: on-main
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ github.ref }}

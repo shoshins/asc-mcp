@@ -1,6 +1,9 @@
 name: CI
 on:
+  # Pushes run CI only on main; pull requests run it through pull_request, so a
+  # branch push with an open pull request no longer runs CI twice.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
   # Reused by the release and upstream-CLI bump workflows to gate an exact commit.
@@ -121,7 +124,7 @@ jobs:
           ASC_TEST_CLI_PATH="$RUNNER_TEMP/asc" go test -v -run '^TestPinnedCLISchema$' ./internal/asc
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -194,7 +197,7 @@ jobs:
             scanner: Linux-ARM64
             scanner_sha256: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -282,6 +285,7 @@ jobs:
       needs.changes.result == 'success' &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
