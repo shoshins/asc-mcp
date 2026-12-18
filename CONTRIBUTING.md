@@ -18,6 +18,12 @@ To also run the compatibility test against the real pinned CLI (offline, no cred
 ASC_TEST_CLI_PATH=/abs/path/to/asc go test -run TestPinnedCLISchema ./internal/asc
 ```
 
+For the Cloudflare Worker (`worker/`), with Node.js 24:
+
+```sh
+cd worker && npm ci && npm run check
+```
+
 ## Rules
 
 - **No live Apple mutations in tests.** Tests use fixtures; never use production credentials or data in tests, examples or issues.
@@ -33,3 +39,5 @@ The bundled `asc` version and its SHA-256 digests are pinned in `internal/asc/ru
 ## Releases
 
 Maintainers tag `vX.Y.Z` on `main`. The release workflow runs CI, then publishes the archives, checksums, container image and provenance attestations.
+
+The Worker package is versioned separately: bump `worker/package.json` and tag `worker-vX.Y.Z`. That workflow runs CI and publishes to npm with provenance.

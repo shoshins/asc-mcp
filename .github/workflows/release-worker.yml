@@ -1,0 +1,51 @@
+# Publishes the Worker package (worker/) to npm on tags like worker-v0.1.0.
+# Uses npm trusted publishing (OIDC): no npm token is stored in the repository.
+# Configure it once on npmjs.com (package settings → Trusted publisher →
+# GitHub Actions, workflow file release-worker.yml). Provenance requires a
+# public repository.
+name: Release Worker package
+on:
+  push:
+    tags:
+      - "worker-v*"
+permissions:
+  contents: read
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.ref }}
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Check the tag matches the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: test "worker-v$(node -p 'require("./package.json").version')" = "$TAG"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Publish
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          dist_tag=latest
+          version="${TAG#worker-v}"
+          [[ "$version" == *-* ]] && dist_tag=next
+          # Trusted publishing needs npm 11.5.1 or later.
+          npm install --global npm@11.21.3
+          npm publish --provenance --access public --tag "$dist_tag"

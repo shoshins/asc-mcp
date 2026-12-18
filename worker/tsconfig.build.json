@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src/tools",
+    "lib": [
+      "es2024",
+      "dom"
+    ],
+    "types": []
+  },
+  "include": [
+    "src/tools"
+  ]
+}
