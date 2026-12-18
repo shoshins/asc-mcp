@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/shoshins/asc-cli-mcp/internal/asc"
+	"github.com/shoshins/asc-mcp/internal/asc"
 )
 
 type fakeBackend struct {

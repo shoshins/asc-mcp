@@ -10,13 +10,13 @@ Download a release archive. Each one bundles the server and the exact `asc` CLI 
 
 ```sh
 VERSION=0.1.0 PLATFORM=darwin_arm64   # or darwin_amd64, linux_amd64, linux_arm64
-curl -fsSLO "https://github.com/shoshins/asc-cli-mcp/releases/download/v$VERSION/asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz"
-tar -xzf "asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz"
+curl -fsSLO "https://github.com/shoshins/asc-mcp/releases/download/v$VERSION/asc-mcp_${VERSION}_${PLATFORM}.tar.gz"
+tar -xzf "asc-mcp_${VERSION}_${PLATFORM}.tar.gz"
 # Optional: verify the build provenance
-gh attestation verify "asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz" --repo shoshins/asc-cli-mcp
+gh attestation verify "asc-mcp_${VERSION}_${PLATFORM}.tar.gz" --repo shoshins/asc-mcp
 ```
 
-Keep `asc-cli-mcp` and `asc` in the same directory. You can also use the container image `ghcr.io/shoshins/asc-cli-mcp` ([container docs](docs/container.md)).
+Keep `asc-mcp` and `asc` in the same directory. You can also use the container image `ghcr.io/shoshins/asc-mcp` ([container docs](docs/container.md)).
 
 ## Configure
 
@@ -34,12 +34,12 @@ Keep `asc-cli-mcp` and `asc` in the same directory. You can also use the contain
 
 **Claude Code**
 ```sh
-claude mcp add asc -e ASC_KEY_ID=... -e ASC_ISSUER_ID=... -e ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-cli-mcp
+claude mcp add asc -e ASC_KEY_ID=... -e ASC_ISSUER_ID=... -e ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-mcp
 ```
 
 **Codex**
 ```sh
-codex mcp add asc --env ASC_KEY_ID=... --env ASC_ISSUER_ID=... --env ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-cli-mcp
+codex mcp add asc --env ASC_KEY_ID=... --env ASC_ISSUER_ID=... --env ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-mcp
 ```
 
 **Claude Desktop, Cursor and other JSON-configured clients**
@@ -47,7 +47,7 @@ codex mcp add asc --env ASC_KEY_ID=... --env ASC_ISSUER_ID=... --env ASC_PRIVATE
 {
   "mcpServers": {
     "asc": {
-      "command": "/abs/path/asc-cli-mcp",
+      "command": "/abs/path/asc-mcp",
       "env": {
         "ASC_KEY_ID": "...",
         "ASC_ISSUER_ID": "...",

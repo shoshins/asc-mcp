@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/shoshins/asc-cli-mcp/internal/asc"
+	"github.com/shoshins/asc-mcp/internal/asc"
 )
 
 const (

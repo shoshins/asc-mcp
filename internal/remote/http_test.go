@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/shoshins/asc-cli-mcp/internal/asc"
-	"github.com/shoshins/asc-cli-mcp/internal/server"
+	"github.com/shoshins/asc-mcp/internal/asc"
+	"github.com/shoshins/asc-mcp/internal/server"
 )
 
 type fixtureBackend struct {

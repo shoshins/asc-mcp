@@ -3,14 +3,14 @@
 Build locally with Docker BuildKit:
 
 ```sh
-docker build --platform linux/amd64 -t asc-cli-mcp:dev .
+docker build --platform linux/amd64 -t asc-mcp:dev .
 ```
 
 Use `linux/arm64` on ARM hosts. The image contains the two statically linked
 executables, trust certificates, timezone data, upstream license notices and
 root-level notices for the wrapper's linked Go modules,
 with no shell or package manager. The build image is pinned by its manifest digest, and the upstream CLI release is checksum-verified.
-The process runs as UID/GID 65532. Release tags publish this image as `ghcr.io/shoshins/asc-cli-mcp`;
+The process runs as UID/GID 65532. Release tags publish this image as `ghcr.io/shoshins/asc-mcp`;
 CI builds and smoke-tests native Linux/amd64 and Linux/arm64 images and generates separate
 CycloneDX SBOMs and high/critical image vulnerability gates for both architectures,
 scans Git history for secrets, runs Go package-level vulnerability analysis and compares two wrapper
@@ -27,7 +27,7 @@ docker run --rm -i \
   --mount type=bind,src=/absolute/path/AuthKey.p8,dst=/run/asc/AuthKey.p8,readonly \
   --env ASC_KEY_ID --env ASC_ISSUER_ID \
   --env ASC_PRIVATE_KEY_PATH=/run/asc/AuthKey.p8 \
-  asc-cli-mcp:dev
+  asc-mcp:dev
 ```
 
 For large staged artifacts, the example's 64 MiB tmpfs is deliberately too small. Provision a private disk-backed scratch volume with a hard quota, readable and writable only by UID 65532, mount it separately from the read-only staging and credential volumes, and set `TMPDIR` to its mount path. Budget for two simultaneous snapshots (up to 4 GiB each) plus CLI working files. `ASC_MCP_EXECUTION_TIMEOUT` controls the invocation deadline (default 45s, maximum 30m); ensure the reverse proxy/client deadline is compatible, or use stdio for large uploads. Do not enable unverified large remote transfers.

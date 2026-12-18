@@ -22,7 +22,7 @@ def request(proc, message):
 
 def main():
     assert subprocess.check_output(
-        ["docker", "image", "inspect", "--format", "{{.Config.User}}", "asc-cli-mcp:ci"],
+        ["docker", "image", "inspect", "--format", "{{.Config.User}}", "asc-mcp:ci"],
         text=True,
     ).strip() == "65532:65532"
     with tempfile.TemporaryDirectory() as directory:
@@ -30,7 +30,7 @@ def main():
         key.write_text("Offline fixture; not a private key.\n")
         subprocess.run(["sudo", "chown", "65532:65532", str(key)], check=True)
         subprocess.run(["sudo", "chmod", "0400", str(key)], check=True)
-        name = "asc-cli-mcp-smoke"
+        name = "asc-mcp-smoke"
         command = [
             "docker", "run", "--rm", "-i", "--name", name,
             "--network", "none", "--read-only",
@@ -41,7 +41,7 @@ def main():
             "--env", "ASC_KEY_ID=TESTKEY123",
             "--env", "ASC_ISSUER_ID=00000000-0000-0000-0000-000000000000",
             "--env", "ASC_PRIVATE_KEY_PATH=/run/asc/fixture.p8",
-            "asc-cli-mcp:ci",
+            "asc-mcp:ci",
         ]
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:

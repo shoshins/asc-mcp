@@ -73,8 +73,8 @@ def main():
         sys.exit("read test only accepts GET operations")
 
     with tempfile.TemporaryDirectory() as tmp:
-        binary = os.path.join(tmp, "asc-cli-mcp")
-        subprocess.run(["go", "build", "-o", binary, "./cmd/asc-cli-mcp"], cwd=ROOT, check=True)
+        binary = os.path.join(tmp, "asc-mcp")
+        subprocess.run(["go", "build", "-o", binary, "./cmd/asc-mcp"], cwd=ROOT, check=True)
 
         child_env = {k: v for k, v in os.environ.items() if not k.startswith(("ASC_", "MCP_"))}
         child_env.update(env)
