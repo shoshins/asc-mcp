@@ -18,7 +18,7 @@ RUN set -eu; \
       linux/arm64) digest=ad452243309be0efa2613b34654687c43dc42ec675f20e4a256ec61f148df516 ;; \
       *) echo "Unsupported target" >&2; exit 1 ;; \
     esac; \
-    curl --fail --silent --show-error --location --retry 2 \
+    curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
       "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.19.2/asc_7.19.2_linux_${TARGETARCH}" \
       --output /out/asc; \
     echo "$digest  /out/asc" | sha256sum -c -; \

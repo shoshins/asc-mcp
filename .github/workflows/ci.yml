@@ -114,7 +114,7 @@ jobs:
           # The pinned version lives in the code, so bump branches test their own pin.
           version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/asc/runner.go)"
           test -n "$version"
-          curl --fail --silent --show-error --location --retry 2 \
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
             "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/${version}/asc_${version}_${asset}" \
             --output "$RUNNER_TEMP/asc"
           chmod 500 "$RUNNER_TEMP/asc"
@@ -135,7 +135,7 @@ jobs:
       - name: Scan Git history for secrets
         shell: bash
         run: |
-          curl --fail --silent --show-error --location --retry 2 \
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
             https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
             --output "$RUNNER_TEMP/gitleaks.tar.gz"
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
@@ -160,8 +160,8 @@ jobs:
       - name: Check Go vulnerabilities
         if: ${{ !cancelled() }}
         run: |
-          GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
-          "$RUNNER_TEMP/govulncheck" -scan package -show verbose ./...
+          # Pinned and checksum-locked in tools/go.mod.
+          go tool -modfile=tools/go.mod govulncheck -scan package -show verbose ./...
       - name: Verify reproducible wrapper executable
         if: ${{ !cancelled() }}
         shell: bash
@@ -221,7 +221,7 @@ jobs:
           SCANNER_ASSET: ${{ matrix.scanner }}
           SCANNER_SHA256: ${{ matrix.scanner_sha256 }}
         run: |
-          curl --fail --silent --show-error --location --retry 2 \
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
             "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_${SCANNER_ASSET}.tar.gz" \
             --output "$RUNNER_TEMP/trivy.tar.gz"
           echo "$SCANNER_SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -

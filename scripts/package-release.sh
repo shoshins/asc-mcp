@@ -30,7 +30,7 @@ for target in darwin/amd64:macOS_amd64 darwin/arm64:macOS_arm64 linux/amd64:linu
 
   # Upstream CLI: must match the digest the server enforces at startup.
   expected="$(sed -n "s|^[[:space:]]*\"${platform}\": *\"\([0-9a-f]\{64\}\)\",\$|\1|p" internal/asc/runner.go)"
-  curl --fail --silent --show-error --location --retry 2 \
+  curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
     "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/${asc_version}/asc_${asc_version}_${asset}" \
     --output "$stage/asc"
   actual="$(sha256 "$stage/asc")"
