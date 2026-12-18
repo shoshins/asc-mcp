@@ -1,5 +1,12 @@
 # App Store Connect MCP
 
+[![CI](https://github.com/shoshins/asc-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shoshins/asc-mcp/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=coverage)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Security](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Reliability](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+
 Connect AI agents (Claude, Codex, ChatGPT, Cursor) to App Store Connect through MCP: read anything in the API, and make changes you approve one request at a time.
 
 ## Choose how to run it
@@ -94,6 +101,10 @@ OAuth-protected Streamable HTTP for ChatGPT and other remote clients. Requires a
 - Credentials stay on your machine. Clients can't pass paths, shell commands or environment variables.
 - At startup, the server checks that `asc` matches the pinned release's SHA-256.
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
+
+## Code quality
+
+Every push to `main` and every pull request is analyzed on [SonarQube Cloud](https://sonarcloud.io/project/overview?id=shoshins_asc-mcp): quality gate, coverage, security, reliability and maintainability for both the Go server and the Worker.
 
 ## Contributing
 
