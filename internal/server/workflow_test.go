@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/shoshins/asc-cli-mcp/internal/asc"
+	"github.com/shoshins/asc-mcp/internal/asc"
 )
 
 type workflowFixture struct {

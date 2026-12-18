@@ -1,8 +1,27 @@
-# ASC CLI MCP
+# App Store Connect MCP
 
-An MCP server that gives AI clients (Claude, Codex, ChatGPT, Cursor) read and write access to App Store Connect. It wraps the [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI) instead of reimplementing Apple's API.
+[![CI](https://github.com/shoshins/asc-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shoshins/asc-mcp/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Security](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Reliability](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
 
-**Platforms:** macOS and Linux, on amd64 and arm64. Windows is not supported.
+Connect AI agents (Claude, Codex, ChatGPT, Cursor) to App Store Connect through MCP: read anything in the API, and make changes you approve one request at a time.
+
+## Choose how to run it
+
+| | Local or your own server (this page) | Cloudflare Worker ([worker/](worker/)) |
+| --- | --- | --- |
+| Best for | Claude Code, Codex, Cursor, Claude Desktop | ChatGPT, claude.ai, any remote MCP client |
+| Runs | On your Mac or Linux machine, or a VPS | On your Cloudflare account, **free plan** |
+| Built on | The [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI) | [appstore-connect-sdk](https://github.com/isaced/appstore-connect-sdk) |
+| Reads and approved writes | Yes | Yes |
+| Uploads (screenshots, videos, builds), release staging | Yes | No |
+| Sign-in | Local process; OAuth for remote mode | GitHub, limited to accounts you list |
+
+**Want it in ChatGPT or claude.ai without running anything?** [Deploy the Worker to Cloudflare for free](worker/).
+
+The rest of this page covers the local server. **Platforms:** macOS and Linux, on amd64 and arm64. Windows is not supported.
 
 ## Install
 
@@ -10,13 +29,13 @@ Download a release archive. Each one bundles the server and the exact `asc` CLI 
 
 ```sh
 VERSION=0.1.0 PLATFORM=darwin_arm64   # or darwin_amd64, linux_amd64, linux_arm64
-curl -fsSLO "https://github.com/shoshins/asc-cli-mcp/releases/download/v$VERSION/asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz"
-tar -xzf "asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz"
+curl -fsSLO "https://github.com/shoshins/asc-mcp/releases/download/v$VERSION/asc-mcp_${VERSION}_${PLATFORM}.tar.gz"
+tar -xzf "asc-mcp_${VERSION}_${PLATFORM}.tar.gz"
 # Optional: verify the build provenance
-gh attestation verify "asc-cli-mcp_${VERSION}_${PLATFORM}.tar.gz" --repo shoshins/asc-cli-mcp
+gh attestation verify "asc-mcp_${VERSION}_${PLATFORM}.tar.gz" --repo shoshins/asc-mcp
 ```
 
-Keep `asc-cli-mcp` and `asc` in the same directory. You can also use the container image `ghcr.io/shoshins/asc-cli-mcp` ([container docs](docs/container.md)).
+Keep `asc-mcp` and `asc` in the same directory. You can also use the container image `ghcr.io/shoshins/asc-mcp` ([container docs](docs/container.md)).
 
 ## Configure
 
@@ -34,12 +53,12 @@ Keep `asc-cli-mcp` and `asc` in the same directory. You can also use the contain
 
 **Claude Code**
 ```sh
-claude mcp add asc -e ASC_KEY_ID=... -e ASC_ISSUER_ID=... -e ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-cli-mcp
+claude mcp add asc -e ASC_KEY_ID=... -e ASC_ISSUER_ID=... -e ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-mcp
 ```
 
 **Codex**
 ```sh
-codex mcp add asc --env ASC_KEY_ID=... --env ASC_ISSUER_ID=... --env ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-cli-mcp
+codex mcp add asc --env ASC_KEY_ID=... --env ASC_ISSUER_ID=... --env ASC_PRIVATE_KEY_PATH=/abs/AuthKey.p8 -- /abs/path/asc-mcp
 ```
 
 **Claude Desktop, Cursor and other JSON-configured clients**
@@ -47,7 +66,7 @@ codex mcp add asc --env ASC_KEY_ID=... --env ASC_ISSUER_ID=... --env ASC_PRIVATE
 {
   "mcpServers": {
     "asc": {
-      "command": "/abs/path/asc-cli-mcp",
+      "command": "/abs/path/asc-mcp",
       "env": {
         "ASC_KEY_ID": "...",
         "ASC_ISSUER_ID": "...",
@@ -82,10 +101,14 @@ OAuth-protected Streamable HTTP for ChatGPT and other remote clients. Requires a
 - At startup, the server checks that `asc` matches the pinned release's SHA-256.
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
+## Code quality
+
+The code is analyzed on [SonarQube Cloud](https://sonarcloud.io/project/overview?id=shoshins_asc-mcp) for security, reliability and maintainability, covering both the Go server and the Worker.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. Bundled third-party licenses are in [`licenses/`](licenses/) and in each release archive. This project is not affiliated with or endorsed by Apple or the upstream CLI project.
+MIT. Bundled third-party licenses are in [`licenses/`](licenses/) and in each release archive. This project is not affiliated with or endorsed by Apple, the upstream CLI project or appstore-connect-sdk.

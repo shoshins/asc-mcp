@@ -179,7 +179,7 @@ func (r *Runner) runPrepared(ctx context.Context, args []string, body []byte, re
 		return nil, errors.Join(ErrNotDispatched, ctx.Err())
 	}
 
-	home, err := os.MkdirTemp("", "asc-cli-mcp-")
+	home, err := os.MkdirTemp("", "asc-mcp-")
 	if err != nil {
 		return nil, errors.Join(ErrNotDispatched, errors.New("cannot create isolated CLI directory"))
 	}

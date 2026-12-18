@@ -1,54 +1,86 @@
-# Dependabot keeps dependencies patched. Go modules, the Docker base images and
-# GitHub Actions are combined into one multi-ecosystem group, so there is at
-# most one Dependabot pull request per week. It is merged automatically once CI
+# Dependabot keeps dependencies patched. Minor and patch updates arrive as one
+# grouped pull request per ecosystem and are merged automatically once CI
 # passes (see the dependabot-auto-merge job in .github/workflows/ci.yml).
-#
-# Major version updates are ignored on purpose (owner decision) to keep the
-# weekly pull request small and safe to merge automatically. Upgrade majors by
-# hand and test them before merging. Go module majors use a different module
-# path (example.com/mod/v2), so Dependabot would not propose them anyway.
-#
+# Major updates get their own pull requests and wait for a manual review.
 # The upstream App Store Connect CLI is pinned separately and bumped by
 # .github/workflows/bump-asc.yml.
 version: 2
-multi-ecosystem-groups:
-  weekly-updates:
+updates:
+  - package-ecosystem: gomod
+    # tools/ pins CI tools (govulncheck) separately from the server's modules.
+    directories:
+      - /
+      - /tools
     schedule:
       interval: weekly
       day: monday
       time: "06:00"
       timezone: Asia/Dubai
-    commit-message:
-      prefix: deps
-updates:
-  - package-ecosystem: gomod
-    directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-updates
+    open-pull-requests-limit: 5
     # Skip versions published in the last few days: a compromised or broken
     # release is usually caught and pulled within that window.
     cooldown:
       default-days: 5
+    groups:
+      gomod-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: npm
+    directory: /worker
+    # Node type definitions follow the Node version CI and the Worker tooling use (24).
     ignore:
-      - dependency-name: "*"
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 5
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: deps
 
   - package-ecosystem: docker
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-updates
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
     cooldown:
       default-days: 5
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+    groups:
+      docker-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: deps
 
   - package-ecosystem: github-actions
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-updates
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Dubai
     cooldown:
       default-days: 5
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: ci

@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately using GitHub's **[Report a vulnerability](https://github.com/shoshins/asc-cli-mcp/security/advisories/new)** form (Security tab → Advisories). Don't open a public issue.
+Please report vulnerabilities privately using GitHub's **[Report a vulnerability](https://github.com/shoshins/asc-mcp/security/advisories/new)** form (Security tab → Advisories). Don't open a public issue.
 
 Include the affected version, the transport (stdio or HTTP), steps to reproduce and the impact. Never include real App Store Connect keys, tokens or customer data; use placeholders.
 

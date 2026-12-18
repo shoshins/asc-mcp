@@ -11,7 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
-	"github.com/shoshins/asc-cli-mcp/internal/server"
+	"github.com/shoshins/asc-mcp/internal/server"
 )
 
 // New initializes a fail-closed resource server. It does not register OAuth

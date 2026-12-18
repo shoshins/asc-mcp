@@ -11,7 +11,7 @@ destination=$1
 mkdir -p "$destination"
 modules=$(mktemp)
 trap 'rm -f "$modules"' EXIT
-go list -deps -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}{{end}}{{end}}' ./cmd/asc-cli-mcp |
+go list -deps -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}{{end}}{{end}}' ./cmd/asc-mcp |
   sed '/^$/d' | LC_ALL=C sort -u > "$modules"
 
 if [[ ! -s "$modules" ]]; then

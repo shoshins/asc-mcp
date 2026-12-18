@@ -16,7 +16,50 @@ on:
 permissions:
   contents: read
 jobs:
+  # Decides which parts to test, so Worker-only or docs-only changes don't start
+  # the Go matrix. Release, bump and manual runs test everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.diff.outputs.go }}
+      worker: ${{ steps.diff.outputs.worker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base=""
+          if [[ "$EVENT" == pull_request ]]; then base="$PR_BASE"
+          elif [[ "$EVENT" == push && -n "$PUSH_BEFORE" && ! "$PUSH_BEFORE" =~ ^0+$ ]]; then base="$PUSH_BEFORE"
+          fi
+          if [[ -z "$base" ]] || ! files="$(git diff --name-only "$base" HEAD)"; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "worker=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          go=false worker=false
+          while IFS= read -r f; do
+            [[ -z "$f" ]] && continue
+            case "$f" in
+              .github/*) go=true worker=true ;;
+              worker/*) worker=true ;;
+              *.md|docs/*) ;;
+              *) go=true ;;
+            esac
+          done <<< "$files"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "worker=$worker" >> "$GITHUB_OUTPUT"
   test:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +75,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
@@ -55,7 +98,7 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Build
-        run: go build ./cmd/asc-cli-mcp
+        run: go build ./cmd/asc-mcp
       - name: Test
         run: go test -race -count=1 -timeout=60s ./...
       - name: Verify released CLI schema
@@ -74,7 +117,7 @@ jobs:
           # The pinned version lives in the code, so bump branches test their own pin.
           version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/asc/runner.go)"
           test -n "$version"
-          curl --fail --silent --show-error --location --retry 2 \
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
             "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/${version}/asc_${version}_${asset}" \
             --output "$RUNNER_TEMP/asc"
           chmod 500 "$RUNNER_TEMP/asc"
@@ -83,7 +126,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           fetch-depth: 0
@@ -95,7 +138,7 @@ jobs:
       - name: Scan Git history for secrets
         shell: bash
         run: |
-          curl --fail --silent --show-error --location --retry 2 \
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
             https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
             --output "$RUNNER_TEMP/gitleaks.tar.gz"
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
@@ -120,8 +163,8 @@ jobs:
       - name: Check Go vulnerabilities
         if: ${{ !cancelled() }}
         run: |
-          GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
-          "$RUNNER_TEMP/govulncheck" -scan package -show verbose ./...
+          # Pinned and checksum-locked in tools/go.mod.
+          go tool -modfile=tools/go.mod govulncheck -scan package -show verbose ./...
       - name: Verify reproducible wrapper executable
         if: ${{ !cancelled() }}
         shell: bash
@@ -129,16 +172,18 @@ jobs:
           export CGO_ENABLED=0
           mkdir "$RUNNER_TEMP/source-copy"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/source-copy"
-          go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-first" ./cmd/asc-cli-mcp
+          go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-first" ./cmd/asc-mcp
           (
             cd "$RUNNER_TEMP/source-copy"
-            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-second" ./cmd/asc-cli-mcp
+            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-second" ./cmd/asc-mcp
           )
           cmp "$RUNNER_TEMP/wrapper-first" "$RUNNER_TEMP/wrapper-second"
       - name: Verify linked Go module notices
         if: ${{ !cancelled() }}
         run: CGO_ENABLED=0 bash scripts/collect-go-licenses.sh "$RUNNER_TEMP/go-module-licenses"
   container:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -154,7 +199,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
@@ -170,8 +215,8 @@ jobs:
             *) exit 1 ;;
           esac
           test "$native" = "$TARGET_ARCH"
-          docker build --platform "linux/$TARGET_ARCH" -t asc-cli-mcp:ci .
-          test "$(docker image inspect --format '{{.Architecture}}' asc-cli-mcp:ci)" = "$TARGET_ARCH"
+          docker build --platform "linux/$TARGET_ARCH" -t asc-mcp:ci .
+          test "$(docker image inspect --format '{{.Architecture}}' asc-mcp:ci)" = "$TARGET_ARCH"
       - name: Offline container smoke test
         run: python3 scripts/container-smoke.py
       - name: Install pinned container scanner
@@ -179,7 +224,7 @@ jobs:
           SCANNER_ASSET: ${{ matrix.scanner }}
           SCANNER_SHA256: ${{ matrix.scanner_sha256 }}
         run: |
-          curl --fail --silent --show-error --location --retry 2 \
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
             "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_${SCANNER_ASSET}.tar.gz" \
             --output "$RUNNER_TEMP/trivy.tar.gz"
           echo "$SCANNER_SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
@@ -189,23 +234,56 @@ jobs:
           TARGET_ARCH: ${{ matrix.arch }}
         run: |
           "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx \
-            --output "$RUNNER_TEMP/asc-cli-mcp-linux-$TARGET_ARCH.cdx.json" asc-cli-mcp:ci
+            --output "$RUNNER_TEMP/asc-mcp-linux-$TARGET_ARCH.cdx.json" asc-mcp:ci
       - name: Check container vulnerabilities
         run: |
           "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln \
-            --severity HIGH,CRITICAL --exit-code 1 --no-progress asc-cli-mcp:ci
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+            --severity HIGH,CRITICAL --exit-code 1 --no-progress asc-mcp:ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: container-sbom-linux-${{ matrix.arch }}
-          path: ${{ runner.temp }}/asc-cli-mcp-linux-${{ matrix.arch }}.cdx.json
+          path: ${{ runner.temp }}/asc-mcp-linux-${{ matrix.arch }}.cdx.json
           if-no-files-found: error
           retention-days: 14
-  # Minor and patch Dependabot updates merge once every CI job has passed;
-  # major updates wait for manual review.
+  worker:
+    needs: changes
+    if: needs.changes.outputs.worker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Check runtime dependencies for known vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
+      - name: Typecheck, test and build the package
+        run: npm run check
+      - name: Check the Worker bundle fits the free plan
+        run: |
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" > /dev/null
+          size=$(cat "$RUNNER_TEMP"/bundle/*.js | gzip -9 | wc -c)
+          echo "Worker bundle: $size bytes gzipped (free plan limit: 3 MiB)"
+          test "$size" -lt 2621440
+  # Minor and patch Dependabot updates merge once every CI job that ran has
+  # passed; skipped jobs (unchanged parts) count as passed. Major updates wait
+  # for manual review.
   dependabot-auto-merge:
     name: Auto-merge Dependabot update
-    needs: [test, audit, container]
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    needs: [changes, test, audit, container, worker]
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' &&
+      needs.changes.result == 'success' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
