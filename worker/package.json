@@ -3,13 +3,29 @@
   "version": "0.1.0",
   "description": "App Store Connect tools for MCP servers on Cloudflare Workers, and a ready-to-deploy Worker.",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/shoshins/asc-mcp.git", "directory": "worker" },
-  "keywords": ["mcp", "app-store-connect", "cloudflare-workers", "xcode-cloud", "testflight"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shoshins/asc-mcp.git",
+    "directory": "worker"
+  },
+  "keywords": [
+    "mcp",
+    "app-store-connect",
+    "cloudflare-workers",
+    "xcode-cloud",
+    "testflight"
+  ],
   "type": "module",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
-  "files": ["dist", "LICENSE"],
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
   "sideEffects": false,
   "scripts": {
     "dev": "wrangler dev",
@@ -19,7 +35,8 @@
     "test": "vitest run",
     "typegen": "wrangler types",
     "catalog": "node scripts/build-catalog.mjs",
-    "prepack": "npm run build && cp ../LICENSE ."
+    "prepack": "npm run build && cp ../LICENSE .",
+    "coverage": "vitest run --coverage"
   },
   "peerDependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
@@ -32,6 +49,7 @@
     "@cloudflare/workers-oauth-provider": "1.5.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
     "agents": "0.37.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2",

@@ -12,7 +12,7 @@ old="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/asc/runner.go)"
 [[ -n "$old" ]] || { echo "could not read current version" >&2; exit 1; }
 [[ "$old" != "$new" ]] || { echo "already pinned to $new"; exit 0; }
 
-sums="$(curl --fail --silent --show-error --location --retry 2 \
+sums="$(curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
   "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/${new}/asc_${new}_checksums.txt")"
 
 files=(internal/asc/runner.go Dockerfile README.md docs/backend.md docs/workflows.md)

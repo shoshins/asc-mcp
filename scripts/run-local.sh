@@ -5,9 +5,9 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 env_file="$root/.env"
-[ -f "$env_file" ] || { echo ".env not found in $root" >&2; exit 1; }
+[[ -f "$env_file" ]] || { echo ".env not found in $root" >&2; exit 1; }
 
-while IFS= read -r line || [ -n "$line" ]; do
+while IFS= read -r line || [[ -n "$line" ]]; do
   line="${line%$'\r'}"
   case "$line" in ''|'#'*) continue ;; esac
   [[ "$line" == *=* ]] || continue
