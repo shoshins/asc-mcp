@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "asc-mcp",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-12",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "fetch_redirect_error"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": {
+    // Comma-separated GitHub user IDs (preferred) or logins allowed to sign in.
+    "ALLOWED_GITHUB_USERS": ""
+  },
+  // Created automatically on first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }]
+}

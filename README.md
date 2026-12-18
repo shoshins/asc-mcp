@@ -1,8 +1,21 @@
-# ASC CLI MCP
+# App Store Connect MCP
 
-An MCP server that gives AI clients (Claude, Codex, ChatGPT, Cursor) read and write access to App Store Connect. It wraps the [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI) instead of reimplementing Apple's API.
+Connect AI agents (Claude, Codex, ChatGPT, Cursor) to App Store Connect through MCP: read anything in the API, and make changes you approve one request at a time.
 
-**Platforms:** macOS and Linux, on amd64 and arm64. Windows is not supported.
+## Choose how to run it
+
+| | Local or your own server (this page) | Cloudflare Worker ([worker/](worker/)) |
+| --- | --- | --- |
+| Best for | Claude Code, Codex, Cursor, Claude Desktop | ChatGPT, claude.ai, any remote MCP client |
+| Runs | On your Mac or Linux machine, or a VPS | On your Cloudflare account, **free plan** |
+| Built on | The [App Store Connect CLI](https://github.com/rorkai/App-Store-Connect-CLI) | [appstore-connect-sdk](https://github.com/isaced/appstore-connect-sdk) |
+| Reads and approved writes | Yes | Yes |
+| Uploads (screenshots, videos, builds), release staging | Yes | No |
+| Sign-in | Local process; OAuth for remote mode | GitHub, limited to accounts you list |
+
+**Want it in ChatGPT or claude.ai without running anything?** [Deploy the Worker to Cloudflare for free](worker/).
+
+The rest of this page covers the local server. **Platforms:** macOS and Linux, on amd64 and arm64. Windows is not supported.
 
 ## Install
 
@@ -88,4 +101,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. Bundled third-party licenses are in [`licenses/`](licenses/) and in each release archive. This project is not affiliated with or endorsed by Apple or the upstream CLI project.
+MIT. Bundled third-party licenses are in [`licenses/`](licenses/) and in each release archive. This project is not affiliated with or endorsed by Apple, the upstream CLI project or appstore-connect-sdk.

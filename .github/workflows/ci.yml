@@ -13,7 +13,50 @@ on:
 permissions:
   contents: read
 jobs:
+  # Decides which parts to test, so Worker-only or docs-only changes don't start
+  # the Go matrix. Release, bump and manual runs test everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.diff.outputs.go }}
+      worker: ${{ steps.diff.outputs.worker }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base=""
+          if [[ "$EVENT" == pull_request ]]; then base="$PR_BASE"
+          elif [[ "$EVENT" == push && -n "$PUSH_BEFORE" && ! "$PUSH_BEFORE" =~ ^0+$ ]]; then base="$PUSH_BEFORE"
+          fi
+          if [[ -z "$base" ]] || ! files="$(git diff --name-only "$base" HEAD)"; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "worker=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          go=false worker=false
+          while IFS= read -r f; do
+            [[ -z "$f" ]] && continue
+            case "$f" in
+              .github/*) go=true worker=true ;;
+              worker/*) worker=true ;;
+              *.md|docs/*) ;;
+              *) go=true ;;
+            esac
+          done <<< "$files"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "worker=$worker" >> "$GITHUB_OUTPUT"
   test:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -136,6 +179,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: CGO_ENABLED=0 bash scripts/collect-go-licenses.sh "$RUNNER_TEMP/go-module-licenses"
   container:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -197,12 +242,45 @@ jobs:
           path: ${{ runner.temp }}/asc-mcp-linux-${{ matrix.arch }}.cdx.json
           if-no-files-found: error
           retention-days: 14
-  # Minor and patch Dependabot updates merge once every CI job has passed;
-  # major updates wait for manual review.
+  worker:
+    needs: changes
+    if: needs.changes.outputs.worker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Check runtime dependencies for known vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
+      - name: Typecheck, test and build the package
+        run: npm run check
+      - name: Check the Worker bundle fits the free plan
+        run: |
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" > /dev/null
+          size=$(cat "$RUNNER_TEMP"/bundle/*.js | gzip -9 | wc -c)
+          echo "Worker bundle: $size bytes gzipped (free plan limit: 3 MiB)"
+          test "$size" -lt 2621440
+  # Minor and patch Dependabot updates merge once every CI job that ran has
+  # passed; skipped jobs (unchanged parts) count as passed. Major updates wait
+  # for manual review.
   dependabot-auto-merge:
     name: Auto-merge Dependabot update
-    needs: [test, audit, container]
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    needs: [changes, test, audit, container, worker]
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' &&
+      needs.changes.result == 'success' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       contents: write

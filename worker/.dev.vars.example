@@ -1,0 +1,9 @@
+# GitHub OAuth app (https://github.com/settings/developers).
+# Callback URL: https://<your-worker>/callback
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+# App Store Connect team API key (Users and Access > Integrations > App Store Connect API).
+ASC_KEY_ID=
+ASC_ISSUER_ID=
+# Contents of AuthKey_XXXXXXXXXX.p8, with newlines written as \n.
+ASC_PRIVATE_KEY=
