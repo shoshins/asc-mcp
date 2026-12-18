@@ -1,4 +1,4 @@
-module github.com/shoshins/asc-cli-mcp
+module github.com/shoshins/asc-mcp
 
 go 1.27.5
 

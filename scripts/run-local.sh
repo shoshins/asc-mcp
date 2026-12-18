@@ -1,7 +1,7 @@
 #!/bin/bash
 # Launches the MCP server over stdio with credentials from the repo's .env.
 # Used by local MCP clients (Codex, Claude Code) so their configs hold no secrets.
-# Build first: go build -o bin/asc-cli-mcp ./cmd/asc-cli-mcp
+# Build first: go build -o bin/asc-mcp ./cmd/asc-mcp
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 env_file="$root/.env"
@@ -18,4 +18,4 @@ while IFS= read -r line || [ -n "$line" ]; do
   export "$key=$val"
 done < "$env_file"
 
-exec "$root/bin/asc-cli-mcp"
+exec "$root/bin/asc-mcp"

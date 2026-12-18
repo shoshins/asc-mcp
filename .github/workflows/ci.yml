@@ -52,7 +52,7 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Build
-        run: go build ./cmd/asc-cli-mcp
+        run: go build ./cmd/asc-mcp
       - name: Test
         run: go test -race -count=1 -timeout=60s ./...
       - name: Verify released CLI schema
@@ -126,10 +126,10 @@ jobs:
           export CGO_ENABLED=0
           mkdir "$RUNNER_TEMP/source-copy"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/source-copy"
-          go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-first" ./cmd/asc-cli-mcp
+          go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-first" ./cmd/asc-mcp
           (
             cd "$RUNNER_TEMP/source-copy"
-            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-second" ./cmd/asc-cli-mcp
+            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$RUNNER_TEMP/wrapper-second" ./cmd/asc-mcp
           )
           cmp "$RUNNER_TEMP/wrapper-first" "$RUNNER_TEMP/wrapper-second"
       - name: Verify linked Go module notices
@@ -167,8 +167,8 @@ jobs:
             *) exit 1 ;;
           esac
           test "$native" = "$TARGET_ARCH"
-          docker build --platform "linux/$TARGET_ARCH" -t asc-cli-mcp:ci .
-          test "$(docker image inspect --format '{{.Architecture}}' asc-cli-mcp:ci)" = "$TARGET_ARCH"
+          docker build --platform "linux/$TARGET_ARCH" -t asc-mcp:ci .
+          test "$(docker image inspect --format '{{.Architecture}}' asc-mcp:ci)" = "$TARGET_ARCH"
       - name: Offline container smoke test
         run: python3 scripts/container-smoke.py
       - name: Install pinned container scanner
@@ -186,15 +186,15 @@ jobs:
           TARGET_ARCH: ${{ matrix.arch }}
         run: |
           "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx \
-            --output "$RUNNER_TEMP/asc-cli-mcp-linux-$TARGET_ARCH.cdx.json" asc-cli-mcp:ci
+            --output "$RUNNER_TEMP/asc-mcp-linux-$TARGET_ARCH.cdx.json" asc-mcp:ci
       - name: Check container vulnerabilities
         run: |
           "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln \
-            --severity HIGH,CRITICAL --exit-code 1 --no-progress asc-cli-mcp:ci
+            --severity HIGH,CRITICAL --exit-code 1 --no-progress asc-mcp:ci
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: container-sbom-linux-${{ matrix.arch }}
-          path: ${{ runner.temp }}/asc-cli-mcp-linux-${{ matrix.arch }}.cdx.json
+          path: ${{ runner.temp }}/asc-mcp-linux-${{ matrix.arch }}.cdx.json
           if-no-files-found: error
           retention-days: 14
   # Minor and patch Dependabot updates merge once every CI job has passed;

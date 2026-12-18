@@ -9,7 +9,7 @@ Requirements: Go (version in `go.mod`), macOS or Linux.
 ```sh
 go vet ./...
 go test -race ./...
-go build -o bin/asc-cli-mcp ./cmd/asc-cli-mcp
+go build -o bin/asc-mcp ./cmd/asc-mcp
 ```
 
 To also run the compatibility test against the real pinned CLI (offline, no credentials):

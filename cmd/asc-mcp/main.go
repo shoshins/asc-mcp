@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/shoshins/asc-cli-mcp/internal/asc"
-	"github.com/shoshins/asc-cli-mcp/internal/remote"
-	"github.com/shoshins/asc-cli-mcp/internal/server"
+	"github.com/shoshins/asc-mcp/internal/asc"
+	"github.com/shoshins/asc-mcp/internal/remote"
+	"github.com/shoshins/asc-mcp/internal/server"
 )
 
 func main() {
@@ -26,7 +26,7 @@ func main() {
 		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		fmt.Printf("asc-cli-mcp %s (App Store Connect CLI %s)\n", server.Version, asc.Version)
+		fmt.Printf("asc-mcp %s (App Store Connect CLI %s)\n", server.Version, asc.Version)
 		return
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

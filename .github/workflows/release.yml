@@ -42,6 +42,8 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: scripts/package-release.sh "$VERSION" dist
       - name: Attest build provenance
+        # Attestations are unavailable for private repositories on this plan.
+        if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.tar.gz
@@ -90,6 +92,8 @@ jobs:
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/metadata.json")" >> "$GITHUB_OUTPUT"
       - name: Attest image provenance
+        # Attestations are unavailable for private repositories on this plan.
+        if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.push.outputs.image }}

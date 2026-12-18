@@ -24,7 +24,7 @@ out="$(cd "$out" && pwd)"
 for target in darwin/amd64:macOS_amd64 darwin/arm64:macOS_arm64 linux/amd64:linux_amd64 linux/arm64:linux_arm64; do
   platform="${target%%:*}"; asset="${target#*:}"
   goos="${platform%/*}"; goarch="${platform#*/}"
-  name="asc-cli-mcp_${version#v}_${goos}_${goarch}"
+  name="asc-mcp_${version#v}_${goos}_${goarch}"
   stage="$work/$name"
   mkdir -p "$stage/licenses/go" "$stage/licenses/upstream"
 
@@ -37,8 +37,8 @@ for target in darwin/amd64:macOS_amd64 darwin/arm64:macOS_arm64 linux/amd64:linu
   [[ "$actual" == "$expected" ]] || { echo "digest mismatch for asc $asset" >&2; exit 1; }
 
   CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -buildvcs=false \
-    -ldflags="-s -w -buildid= -X github.com/shoshins/asc-cli-mcp/internal/server.Version=${version}" \
-    -o "$stage/asc-cli-mcp" ./cmd/asc-cli-mcp
+    -ldflags="-s -w -buildid= -X github.com/shoshins/asc-mcp/internal/server.Version=${version}" \
+    -o "$stage/asc-mcp" ./cmd/asc-mcp
   CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" bash scripts/collect-go-licenses.sh "$stage/licenses/go-modules" >/dev/null
   goroot="$(go env GOROOT)"
   for f in LICENSE PATENTS; do  # Homebrew keeps these one level above GOROOT.
@@ -65,7 +65,7 @@ with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as tar:
         info.uid = info.gid = 0
         info.uname = info.gname = ""
         info.mtime = mtime
-        executable = info.isdir() or os.path.basename(p) in ("asc", "asc-cli-mcp")
+        executable = info.isdir() or os.path.basename(p) in ("asc", "asc-mcp")
         info.mode = 0o755 if executable else 0o644
         if info.isfile():
             with open(p, "rb") as f:
@@ -78,5 +78,5 @@ PY
   echo "built $name.tar.gz"
 done
 
-(cd "$out" && for f in asc-cli-mcp_*.tar.gz; do printf '%s  %s\n' "$(sha256 "$f")" "$f"; done > SHA256SUMS)
+(cd "$out" && for f in asc-mcp_*.tar.gz; do printf '%s  %s\n' "$(sha256 "$f")" "$f"; done > SHA256SUMS)
 cat "$out/SHA256SUMS"

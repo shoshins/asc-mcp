@@ -9,7 +9,7 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY scripts/collect-go-licenses.sh scripts/collect-go-licenses.sh
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
-    go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/asc-cli-mcp ./cmd/asc-cli-mcp
+    go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/asc-mcp ./cmd/asc-mcp
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
     bash scripts/collect-go-licenses.sh /out/licenses/go-modules
 RUN set -eu; \
@@ -22,18 +22,18 @@ RUN set -eu; \
       "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.19.2/asc_7.19.2_linux_${TARGETARCH}" \
       --output /out/asc; \
     echo "$digest  /out/asc" | sha256sum -c -; \
-    chmod 0555 /out/asc /out/asc-cli-mcp; \
+    chmod 0555 /out/asc /out/asc-mcp; \
     mkdir -p /out/licenses/go; \
     cp /usr/local/go/LICENSE /out/licenses/go/LICENSE
-COPY LICENSE /out/licenses/asc-cli-mcp/LICENSE
+COPY LICENSE /out/licenses/asc-mcp/LICENSE
 COPY licenses/ /out/licenses/upstream/
 
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=build /out/asc /usr/local/bin/asc
-COPY --from=build /out/asc-cli-mcp /usr/local/bin/asc-cli-mcp
+COPY --from=build /out/asc-mcp /usr/local/bin/asc-mcp
 COPY --from=build /out/licenses/ /usr/share/licenses/
 USER 65532:65532
 ENV ASC_CLI_PATH=/usr/local/bin/asc TMPDIR=/tmp
-ENTRYPOINT ["/usr/local/bin/asc-cli-mcp"]
+ENTRYPOINT ["/usr/local/bin/asc-mcp"]
