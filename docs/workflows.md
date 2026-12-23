@@ -1,6 +1,6 @@
 # Typed workflows
 
-These workflows delegate to the reviewed ASC CLI 7.19.2. They require the configured team API key to have the corresponding App Store Connect permissions. They are implemented for Linux and macOS with offline fixtures; real Apple integration has not been verified.
+These workflows delegate to the reviewed ASC CLI 7.20.0. They require the configured team API key to have the corresponding App Store Connect permissions. They are implemented for Linux and macOS with offline fixtures; real Apple integration has not been verified.
 
 | Kind | Exact target | CLI action |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ A successful CLI response is not proof of completed Apple processing. An unknown
 
 ## Build upload
 
-Prebuilt IPA/PKG upload uses the pinned upstream `builds upload` without `--wait`, rather than `publish testflight --upload-only`, which also waits for Apple to expose a build ID. It explicitly fails on an existing upload identity, uses bounded transfer concurrency and requests checksum verification when Apple provides checksums. It does not request sensitive upload URLs or header values. The preview is local: never use upstream `builds upload --dry-run` for a preview because in 7.19.2 it reserves a real remote upload. Use the app build-upload and build-list reconciliation reads with the approved version, build number and platform to determine status; do not automatically retry. Over remote HTTP, large uploads are bounded by proxy and client deadlines; prefer stdio for them.
+Prebuilt IPA/PKG upload uses the pinned upstream `builds upload` without `--wait`, rather than `publish testflight --upload-only`, which also waits for Apple to expose a build ID. It explicitly fails on an existing upload identity, uses bounded transfer concurrency and requests checksum verification when Apple provides checksums. It does not request sensitive upload URLs or header values. The preview is local: never use upstream `builds upload --dry-run` for a preview because in 7.20.0 it reserves a real remote upload. Use the app build-upload and build-list reconciliation reads with the approved version, build number and platform to determine status; do not automatically retry. Over remote HTTP, large uploads are bounded by proxy and client deadlines; prefer stdio for them.
 
 ## Not covered
 
