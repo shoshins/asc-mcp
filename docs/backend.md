@@ -1,6 +1,6 @@
 # CLI execution boundary
 
-The initial adapter targets App Store Connect CLI [7.21.1](https://github.com/rorkai/App-Store-Connect-CLI/releases/tag/7.21.1). Published executable SHA-256 digests are pinned for Linux and macOS (amd64 and arm64).
+The initial adapter targets App Store Connect CLI [7.21.2](https://github.com/rorkai/App-Store-Connect-CLI/releases/tag/7.21.2). Published executable SHA-256 digests are pinned for Linux and macOS (amd64 and arm64).
 
 The MCP server uses the official [Go SDK v1.9.1](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.1) for stdio and authenticated Streamable HTTP.
 
