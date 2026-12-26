@@ -14,12 +14,12 @@ RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
     bash scripts/collect-go-licenses.sh /out/licenses/go-modules
 RUN set -eu; \
     case "$TARGETOS/$TARGETARCH" in \
-      linux/amd64) digest=7e6a80c002bbb7013f667e45f3d1129cc16353969f28acd4b67691edbdcc3d19 ;; \
-      linux/arm64) digest=b969ab99b4126d74f9c01e675966b04e5082e8cbf84d9c5824b5b86397fadaaf ;; \
+      linux/amd64) digest=4cdf335388377de67fafd2d895445ab149db04a6d67c09483e9ed46dde6140c0 ;; \
+      linux/arm64) digest=cd04a6ceb7718cdd2a88b739fbb2339e299bf4e32eb799fa92836e68c3191e52 ;; \
       *) echo "Unsupported target" >&2; exit 1 ;; \
     esac; \
     curl --fail --silent --show-error --proto '=https' --tlsv1.2 --location --retry 2 \
-      "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.21.2/asc_7.21.2_linux_${TARGETARCH}" \
+      "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/7.21.4/asc_7.21.4_linux_${TARGETARCH}" \
       --output /out/asc; \
     echo "$digest  /out/asc" | sha256sum -c -; \
     chmod 0555 /out/asc /out/asc-mcp; \
