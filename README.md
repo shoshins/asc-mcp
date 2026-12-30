@@ -1,10 +1,10 @@
 # App Store Connect MCP
 
 [![CI](https://github.com/shoshins/asc-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shoshins/asc-mcp/actions/workflows/ci.yml)
-[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=asc-mcp&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=asc-mcp)
-[![Security](https://sonarcloud.io/api/project_badges/measure?project=asc-mcp&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=asc-mcp)
-[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=asc-mcp&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=asc-mcp)
-[![Reliability](https://sonarcloud.io/api/project_badges/measure?project=asc-mcp&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=asc-mcp)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Security](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+[![Reliability](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
 
 Connect AI agents (Claude, Codex, ChatGPT, Cursor) to App Store Connect through MCP: read anything in the API, and make changes you approve one request at a time.
 
@@ -103,7 +103,7 @@ OAuth-protected Streamable HTTP for ChatGPT and other remote clients. Requires a
 
 ## Code quality
 
-The code is analyzed on [SonarQube Cloud](https://sonarcloud.io/project/overview?id=asc-mcp) for security, reliability and maintainability, covering both the Go server and the Worker.
+The code is analyzed on [SonarQube Cloud](https://sonarcloud.io/project/overview?id=shoshins_asc-mcp) for security, reliability and maintainability, covering both the Go server and the Worker.
 
 ## Contributing
 
