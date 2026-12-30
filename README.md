@@ -5,6 +5,7 @@
 [![Security](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
 [![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
 [![Reliability](https://sonarcloud.io/api/project_badges/measure?project=shoshins_asc-mcp&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=shoshins_asc-mcp)
+![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/shoshins/asc-mcp?utm_source=oss&utm_medium=github&utm_campaign=shoshins%2Fasc-mcp&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)
 
 Connect AI agents (Claude, Codex, ChatGPT, Cursor) to App Store Connect through MCP: read anything in the API, and make changes you approve one request at a time.
 
