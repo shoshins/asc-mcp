@@ -21,7 +21,7 @@ import (
 )
 
 // Version is the reviewed upstream CLI release.
-const Version = "7.22.1"
+const Version = "7.23.0"
 
 // DefaultExecutionTimeout and MaxExecutionTimeout bound operator-controlled calls.
 const DefaultExecutionTimeout = 45 * time.Second
@@ -29,10 +29,10 @@ const MaxExecutionTimeout = 30 * time.Minute
 const defaultMaxOutput = 2 << 20
 
 var releaseDigests = map[string]string{
-	"linux/amd64":  "32396a2564f07308b5e01a7338e2a647bcf6885125dcf910121e87d807b88593",
-	"linux/arm64":  "e4d90c90596b46dab84ed063a9e8759c056c126ec0d680917039d65cbf202e59",
-	"darwin/amd64": "7e5785c2201d0f2590128640286b4e4fd838c7f019746eeca8075333e351df31",
-	"darwin/arm64": "b8aa01040db68a485610cee8c3d55e8fa731c7590124247dd270204f0749dd3f",
+	"linux/amd64":  "9b7ec83f43cfe885e6b8a9a03ad1000feb502df0daba785622df618663199ec6",
+	"linux/arm64":  "0a551d108100288c7aeefb8ba81380d32cd044d8ea8fdfa29b9204a411a900f8",
+	"darwin/amd64": "61c24f173f99015a30000236105adfa3a5830ebe66b1d582bbaa968fdf6dfcc5",
+	"darwin/arm64": "f2fce2d5a19ca4e8fac750436420d0f3533b799d3ae753e396605df1fc5fc47b",
 }
 
 var (
